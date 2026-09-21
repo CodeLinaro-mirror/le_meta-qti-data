@@ -1,0 +1,432 @@
+This patch file is from Qualcomm Technologies, Inc.
+and is provided under the following license:
+
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+
+From 7540c8f49f38532228b67fed33b9bcb3c675c341 Mon Sep 17 00:00:00 2001
+From: Hanna Jose <hjose@qti.qualcomm.com>
+Date: Tue, 6 Oct 2026 04:47:39 +0000
+Subject: [PATCH] [Description]:Fixes IPv4 packet-stats mark value detection in
+  WanManager and adds FORWARD/PREROUTING firewall chain stats to accurately 
+ compute TX/RX byte counts.
+
+Signed-off-by: Hanna Jose <hjose@qti.qualcomm.com>
+---
+ source/WanManager/wanmgr_interface_sm.c       |  27 ++-
+ source/WanManager/wanmgr_interface_sm.h       |   4 +-
+ .../wanmgr_network_monitor_extn_qti.c         | 222 +++++++++++++++---
+ 3 files changed, 211 insertions(+), 42 deletions(-)
+
+Index: git/source/WanManager/wanmgr_interface_sm.c
+===================================================================
+--- git.orig/source/WanManager/wanmgr_interface_sm.c
++++ git/source/WanManager/wanmgr_interface_sm.c
+@@ -1641,7 +1641,8 @@ static int wan_tearDownIPv4(WanMgr_Iface
+     char buf[BUFLEN_32] = {0};
+     char ippt_enable[8] = {0};
+     char dnsproxyenable[5] = {0};
+-
++    char out[10] = {0};
++    char deviceMode[64] = {0};
+     DEVICE_NETWORKING_MODE DeviceNwMode = pWanIfaceCtrl->DeviceNwMode;
+     DML_WAN_IFACE * pInterface = pWanIfaceCtrl->pIfaceData;
+     DML_VIRTUAL_IFACE* p_VirtIf = WanMgr_getVirtualIfaceById(pInterface->VirtIfList, pWanIfaceCtrl->VirIfIdx);
+@@ -1735,6 +1736,16 @@ static int wan_tearDownIPv4(WanMgr_Iface
+         CcspTraceInfo(("%s %d - IPPT lan-restart scheduled after grace period \n",__FUNCTION__,__LINE__));
+         }
+     }
++    syscfg_get(NULL, "last_erouter_mode", deviceMode, sizeof(deviceMode));
++    if((0 == strcmp(deviceMode, IPV4_MODE))|| (0 == strcmp(deviceMode, DUAL_MODE)))
++    {
++        syscfg_get( NULL, "enable_packet_stats", out, sizeof(out));
++        if(strcmp(out,"1") == 0)
++        {
++            v_secure_system("sysevent set reset_packet_stats 1");
++            v_secure_system("sysevent set firewall-restart");
++        }
++    }
+     /* For cellular: free cached IPv4 data so WanMgr_UpdateIpFromCellularMgr can re-fetch on next bring-up */
+     if(strstr(pInterface->BaseInterface, "Cellular") != NULL)
+     {
+@@ -1925,7 +1936,8 @@ static int wan_tearDownIPv6(WanMgr_Iface
+     char line[50] = {0};
+     FILE *cmd = v_secure_popen("r","pidof 6brd");
+     pid_t pid = 0;
+-
++    char deviceMode[64] = {0};
++    char out[10] = {0};
+     DML_WAN_IFACE * pInterface = pWanIfaceCtrl->pIfaceData;
+     DML_VIRTUAL_IFACE* p_VirtIf = WanMgr_getVirtualIfaceById(pInterface->VirtIfList, pWanIfaceCtrl->VirIfIdx);
+ 
+@@ -2096,7 +2108,16 @@ static int wan_tearDownIPv6(WanMgr_Iface
+             CcspTraceInfo(("%s %d - LAN restart done to handle IPPT \n",__FUNCTION__, __LINE__));
+         }
+     }
+-
++    syscfg_get(NULL, "last_erouter_mode", deviceMode, sizeof(deviceMode));
++    if(0 == strcmp(deviceMode, IPV6_MODE))
++    {
++        syscfg_get( NULL, "enable_packet_stats", out, sizeof(out));
++        if(strcmp(out,"1") == 0)
++        {
++            v_secure_system("sysevent set reset_packet_stats 1");
++            v_secure_system("sysevent set firewall-restart");
++        }
++    }
+     return ret;
+ }
+ 
+Index: git/source/WanManager/wanmgr_interface_sm.h
+===================================================================
+--- git.orig/source/WanManager/wanmgr_interface_sm.h
++++ git/source/WanManager/wanmgr_interface_sm.h
+@@ -31,7 +31,9 @@
+ 
+ #define WAN_STATUS_UP   "up"
+ #define WAN_STATUS_DOWN "down"
+-
++#define IPV4_MODE "1"
++#define IPV6_MODE "2"
++#define DUAL_MODE "3"
+ #include <sysevent/sysevent.h>
+ extern int sysevent_fd;
+ extern token_t sysevent_token;
+Index: git/source/WanManager/wanmgr_network_monitor_extn_qti.c
+===================================================================
+--- git.orig/source/WanManager/wanmgr_network_monitor_extn_qti.c
++++ git/source/WanManager/wanmgr_network_monitor_extn_qti.c
+@@ -40,10 +40,12 @@
+ #define DBG_MONITOR_PRINT(fmt, args...)  CcspTraceInfo((fmt, ##args))
+ #endif
+ #define ECM_SYSFS_PATH "/proc/sys/net/ecm/ecm_sdx_stats"
++#define BUFFER_SIZE 256
+ extern uint ipv4_stat_client;
+ extern uint ipv6_stat_client;
+ extern int sysevent_nwm_fd;
+ extern token_t sysevent_token;
++static int getFirewallStats(char *cmd, uint64_t *total_stat_bytes);
+ #define sysevent_fd sysevent_nwm_fd
+ static uint ipv6_clients_count = 0;
+ typedef enum {
+@@ -670,17 +672,51 @@ int getIPv4Stats(char *ipv4addr, uint64_
+ {
+     ssize_t nread;
+     size_t length = 0;
+-    unsigned int mark_val = 0;
+     char *stringline = NULL;
+     char cmd[COMMAND_SIZE]= {0};
+     char tmp[COMMAND_SIZE]= {0};
+     char *line_number = NULL,*bytes=NULL,*saddr=NULL, *daddr=NULL, *mark=NULL,*ptr;
+     FILE *fp = NULL;
++    char firewall_rule[10] = {0};
++    char wan_ip_addr[16] = {0};
++    int ret = -1, sysevent_ret = -1;
++    char cmd_forward[COMMAND_SIZE]= {0};
++    char tmp_forward[COMMAND_SIZE]= {0};
++    char cmd_preroute[COMMAND_SIZE]= {0};
++    char tmp_preroute[COMMAND_SIZE]= {0};
++    uint64_t firewall_tx = 0, firewall_rx = 0;
+     if (NULL == ipv4addr || NULL == tx_bytes || NULL == rx_bytes)
+     {
+         DBG_MONITOR_PRINT("[%s:%d] input param NULL\n",__FUNCTION__,__LINE__);
+         return -1;
+     }
++    syscfg_get( NULL, "firewall_rule_type", firewall_rule, sizeof(firewall_rule));
++    sysevent_ret = sysevent_get(sysevent_fd, sysevent_token, "current_wan_ipaddr", wan_ip_addr, sizeof(wan_ip_addr));
++    if (0 != sysevent_ret)
++    {
++        DBG_MONITOR_PRINT("[%s:%d] sysevent for current_wan_ipaddr failed!!!!\n",__FUNCTION__,__LINE__);
++    }
++    if (0 != strcmp(firewall_rule,"None"))
++    {
++        snprintf(cmd_forward, COMMAND_SIZE,"iptables -t mangle -L FORWARD -n -v -x  --line-numbers -w 2");
++        strlcat(cmd_forward, IPTABLES_AWK_STATS, COMMAND_SIZE);
++        snprintf(tmp_forward, COMMAND_SIZE, " | grep -w %s| grep -i 0x35000000", ipv4addr);
++        strlcat(cmd_forward, tmp_forward, COMMAND_SIZE);
++        ret = getFirewallStats(cmd_forward, &firewall_tx);
++        if (-1 == ret)
++        {
++            firewall_tx = 0;
++        }
++        snprintf(cmd_preroute, COMMAND_SIZE,"iptables -t mangle -L PREROUTING -n -v -x  --line-numbers -w 2");
++        strlcat(cmd_preroute, IPTABLES_AWK_STATS, COMMAND_SIZE);
++        snprintf(tmp_preroute, COMMAND_SIZE, " | grep -w %s| grep -i 0x35000000", wan_ip_addr);
++        strlcat(cmd_preroute, tmp_preroute, COMMAND_SIZE);
++        ret = getFirewallStats(cmd_preroute, &firewall_rx);
++        if (-1 == ret)
++        {
++            firewall_rx = 0;
++        }
++    }
+     snprintf(cmd, COMMAND_SIZE,"iptables -t mangle -L TRAFFIC_ACCT -n -v -x  --line-numbers -w 2");
+     strlcat(cmd, IPTABLES_AWK_STATS, COMMAND_SIZE);
+     snprintf(tmp, COMMAND_SIZE, " | grep -i %s", ipv4addr);
+@@ -734,14 +770,13 @@ int getIPv4Stats(char *ipv4addr, uint64_
+             }
+             return -1;
+         }
+-        mark_val = strtoull(mark,&ptr,16);
+-        if (mark_val%2 == 0)
++        if (0 == strncmp(mark,"0x20000",7))
+         {
+-            *rx_bytes = strtoull(bytes,&ptr,10);
++            *rx_bytes = firewall_rx + strtoull(bytes,&ptr,10);
+         }
+-        else
++        else if (0 == strncmp(mark,"0x10000",7))
+         {
+-            *tx_bytes = strtoull(bytes,&ptr,10);
++            *tx_bytes = firewall_tx + strtoull(bytes,&ptr,10);
+         }
+     }
+     pclose(fp);
+@@ -761,29 +796,57 @@ int getIPv6Stats(char *ipv6addr, uint64_
+ {
+     ssize_t nread;
+     size_t length = 0;
+-    unsigned int mark_val = 0;
+     int ret = 0;
+     char *stringline = NULL;
+-    char cmd[COMMAND_SIZE]= {0};
+-    char tmp[COMMAND_SIZE]= {0};
++    char cmd[BUFFER_SIZE]= {0};
++    char tmp[BUFFER_SIZE]= {0};
+     char *bytes=NULL, *mark=NULL,*ptr;
+     FILE *fp = NULL;
++    char firewall_rule[10] = {0};
++    int retval = -1;
++    char cmd_forward[BUFFER_SIZE]= {0};
++    char tmp_forward[BUFFER_SIZE]= {0};
++    char cmd_preroute[BUFFER_SIZE]= {0};
++    char tmp_preroute[BUFFER_SIZE]= {0};
++    uint64_t firewall_tx = 0, firewall_rx = 0;
+     if (NULL == ipv6addr || NULL == tx_bytes || NULL == rx_bytes)
+     {
+         DBG_MONITOR_PRINT("[%s:%d] input param NULL\n",__FUNCTION__,__LINE__);
+         return -1;
+     }
+-    snprintf(cmd, COMMAND_SIZE,"ip6tables -t mangle -L TRAFFIC_ACCT -n -v -x  --line-numbers -w 2");
+-    strlcat(cmd, IP6TABLES_AWK_STATS, COMMAND_SIZE);
+-    snprintf(tmp, COMMAND_SIZE, " | grep -w %s", ipv6addr);
+-    strlcat(cmd, tmp, COMMAND_SIZE);
++    syscfg_get( NULL, "firewall_rule_type", firewall_rule, sizeof(firewall_rule));
++    if (0 != strcmp(firewall_rule,"None"))
++    {
++        snprintf(cmd_forward, BUFFER_SIZE,"ip6tables -t mangle -L FORWARD -n -v -x  --line-numbers -w 2");
++        strlcat(cmd_forward, IP6TABLES_AWK_STATS, BUFFER_SIZE);
++        snprintf(tmp_forward, BUFFER_SIZE, " | grep -w %s |grep -i 0x35000000", ipv6addr);
++        strlcat(cmd_forward, tmp_forward, BUFFER_SIZE);
++        retval = getFirewallStats(cmd_forward, &firewall_tx);
++        if (-1 == retval)
++        {
++            firewall_tx = 0;
++        }
++        snprintf(cmd_preroute, BUFFER_SIZE,"ip6tables -t mangle -L PREROUTING -n -v -x  --line-numbers -w 2");
++        strlcat(cmd_preroute, IP6TABLES_AWK_STATS, BUFFER_SIZE);
++        snprintf(tmp_preroute, BUFFER_SIZE, " | grep -w %s |grep -i 0x35000000", ipv6addr);
++        strlcat(cmd_preroute, tmp_preroute, BUFFER_SIZE);
++        retval = getFirewallStats(cmd_preroute, &firewall_rx);
++        if (-1 == retval)
++        {
++            firewall_rx = 0;
++        }
++    }
++    snprintf(cmd, BUFFER_SIZE,"ip6tables -t mangle -L TRAFFIC_ACCT -n -v -x  --line-numbers -w 2");
++    strlcat(cmd, IP6TABLES_AWK_STATS, BUFFER_SIZE);
++    snprintf(tmp, BUFFER_SIZE, " | grep -w %s", ipv6addr);
++    strlcat(cmd, tmp, BUFFER_SIZE);
+     fp = popen(cmd,"r");
+     if (NULL == fp)
+     {
+         DBG_MONITOR_PRINT("[%s:%d] popen failed\n",__FUNCTION__,__LINE__);
+         return -1;
+     }
+-    stringline = (char *)malloc(BFR_SIZE * sizeof(char));
++    stringline = (char *)malloc(COMMAND_SIZE * sizeof(char));
+     if (NULL == stringline)
+     {
+         DBG_MONITOR_PRINT("[%s:%d] malloc failed\n",__FUNCTION__,__LINE__);
+@@ -815,14 +878,13 @@ int getIPv6Stats(char *ipv6addr, uint64_
+             ret = -1;
+             break;
+         }
+-        mark_val = strtoull(mark,&ptr,16);
+-        if (mark_val%2 == 0)
++        if (0 == strncmp(mark,"0x20000",7))
+         {
+-            *rx_bytes = strtoull(bytes,&ptr,10);
++            *rx_bytes = firewall_rx + strtoull(bytes,&ptr,10);
+         }
+-        else
++        else if (0 == strncmp(mark,"0x10000",7))
+         {
+-            *tx_bytes = strtoull(bytes,&ptr,10);
++            *tx_bytes = firewall_tx + strtoull(bytes,&ptr,10);
+         }
+     }
+     pclose(fp);
+@@ -1005,7 +1067,9 @@ void addClientForStats(char *file,char *
+     }
+     fprintf(statsfp, "ifname=%s ",ifname);
+     fprintf(statsfp, "ip=%s ",addr);
+-    fprintf(statsfp, "mac=%s\n",mac_addr);
++    fprintf(statsfp, "mac=%s ",mac_addr);
++    fprintf(statsfp, "TX=0 ");
++    fprintf(statsfp, "RX=0\n");
+     fclose(statsfp);
+     if (0 == strcmp(type,"ipv4"))
+         ipv4_stat_client++;
+@@ -1165,11 +1229,11 @@ void addIpv4Rules(char *if_name, char *a
+         DBG_MONITOR_PRINT("[%s:%d] iptables rule already present for addr (%s)\n",__FUNCTION__, __LINE__, addr);
+         return;
+     }
+-        v_secure_system("iptables -t mangle -A FORWARD -s %s -o %s -j MARK --set-xmark 0x1",addr,curWanIfname);
+-        v_secure_system("iptables -t mangle -A FORWARD -d %s -i %s -j MARK --set-xmark 0x2",addr,curWanIfname);
+-        v_secure_system("iptables -t mangle -A TRAFFIC_ACCT -m mark --mark 0x1 -s %s -j ACCEPT",addr);
+-        v_secure_system("iptables -t mangle -A TRAFFIC_ACCT -m mark --mark 0x2 -d %s -j ACCEPT",addr);
+-        addClientForStats(IPV4_STATS_FILE,"ipv4",addr,if_name,mac_addr);
++    v_secure_system("iptables -t mangle -A FORWARD -s %s -o %s -j MARK --set-xmark 0x10000/0xf0000",addr,curWanIfname);
++    v_secure_system("iptables -t mangle -A FORWARD -d %s -i %s -j MARK --set-xmark 0x20000/0xf0000",addr,curWanIfname);
++    v_secure_system("iptables -t mangle -A TRAFFIC_ACCT -m mark --mark 0x10000/0xf0000 -s %s -j ACCEPT",addr);
++    v_secure_system("iptables -t mangle -A TRAFFIC_ACCT -m mark --mark 0x20000/0xf0000 -d %s -j ACCEPT",addr);
++    addClientForStats(IPV4_STATS_FILE,"ipv4",addr,if_name,mac_addr);
+ }
+ /*
+   * delete iptables rules for ipv4 client
+@@ -1197,10 +1261,10 @@ int delIpv4Rules(char *addr)
+     }
+     else if (1 == ret)
+     {
+-        v_secure_system("iptables -t mangle -D FORWARD -s %s -o %s -j MARK --set-xmark 0x1",addr,curWanIfname);
+-        v_secure_system("iptables -t mangle -D FORWARD -d %s -i %s -j MARK --set-xmark 0x2",addr,curWanIfname);
+-        v_secure_system("iptables -t mangle -D TRAFFIC_ACCT -m mark --mark 0x1 -s %s -j ACCEPT",addr);
+-        v_secure_system("iptables -t mangle -D TRAFFIC_ACCT -m mark --mark 0x2 -d %s -j ACCEPT",addr);
++        v_secure_system("iptables -t mangle -D FORWARD -s %s -o %s -j MARK --set-xmark 0x10000/0xf0000",addr,curWanIfname);
++        v_secure_system("iptables -t mangle -D FORWARD -d %s -i %s -j MARK --set-xmark 0x20000/0xf0000",addr,curWanIfname);
++        v_secure_system("iptables -t mangle -D TRAFFIC_ACCT -m mark --mark 0x10000/0xf0000 -s %s -j ACCEPT",addr);
++        v_secure_system("iptables -t mangle -D TRAFFIC_ACCT -m mark --mark 0x20000/0xf0000 -d %s -j ACCEPT",addr);
+     }
+     return 0;
+ }
+@@ -1245,11 +1309,11 @@ void addIpv6Rules(char *if_name, char *a
+         DBG_MONITOR_PRINT("[%s:%d] ip6tables rule already present for addr (%s)\n",__FUNCTION__, __LINE__, addr);
+         return;
+     }
+-        v_secure_system("ip6tables -t mangle -A FORWARD -s %s -o %s -j MARK --set-xmark 0x1",addr,curWanIfname);
+-        v_secure_system("ip6tables -t mangle -A FORWARD -d %s -i %s -j MARK --set-xmark 0x2",addr,curWanIfname);
+-        v_secure_system("ip6tables -t mangle -A TRAFFIC_ACCT -m mark --mark 0x1 -s %s -j ACCEPT",addr);
+-        v_secure_system("ip6tables -t mangle -A TRAFFIC_ACCT -m mark --mark 0x2 -d %s -j ACCEPT",addr);
+-        addClientForStats(IPV6_STATS_FILE,"ipv6",addr,if_name,mac_addr);
++    v_secure_system("ip6tables -t mangle -A FORWARD -s %s -o %s -j MARK --set-xmark 0x10000/0xf0000",addr,curWanIfname);
++    v_secure_system("ip6tables -t mangle -A FORWARD -d %s -i %s -j MARK --set-xmark 0x20000/0xf0000",addr,curWanIfname);
++    v_secure_system("ip6tables -t mangle -A TRAFFIC_ACCT -m mark --mark 0x10000/0xf0000 -s %s -j ACCEPT",addr);
++    v_secure_system("ip6tables -t mangle -A TRAFFIC_ACCT -m mark --mark 0x20000/0xf0000 -d %s -j ACCEPT",addr);
++    addClientForStats(IPV6_STATS_FILE,"ipv6",addr,if_name,mac_addr);
+ }
+  /*
+   * check if ipv6 rules already added
+@@ -1285,6 +1349,88 @@ int IsIp6tablesRuleAdded(char* addr)
+     return addr_found;
+ }
+ /*
++ * get software rx and tx bytes for disconnecting clients during WL&BL enable
++ *
++ */
++static int getFirewallStats(char *cmd, uint64_t *total_stat_bytes)
++{
++    ssize_t nread;
++    size_t length = 0;
++    uint64_t stat_bytes = 0;
++    char *stringline = NULL, *line_number = NULL, *bytes=NULL, *saddr=NULL, *daddr=NULL, *mark=NULL, *ptr=NULL;
++    FILE *fp = NULL;
++
++    if (NULL == cmd || NULL == total_stat_bytes)
++    {
++        DBG_MONITOR_PRINT("[%s:%d] input param NULL\n",__FUNCTION__,__LINE__);
++        return -1;
++    }
++    fp = popen(cmd,"r");
++    if (NULL == fp)
++    {
++        DBG_MONITOR_PRINT("[%s:%d] popen failed\n",__FUNCTION__,__LINE__);
++        return -1;
++    }
++    stringline = (char *)malloc(BFR_SIZE * sizeof(char));
++    if (NULL == stringline)
++    {
++        DBG_MONITOR_PRINT("[%s:%d] malloc failed\n",__FUNCTION__,__LINE__);
++        pclose(fp);
++        fp =NULL;
++        return -1;
++    }
++    while ((nread = getline(&stringline, &length, fp)) != -1)
++    {
++        if (strlen(stringline) > 0)
++        {
++            stringline[strlen(stringline) - 1] = '\0';
++        }
++        else
++        {
++            DBG_MONITOR_PRINT("[%s:%d] getline faied, string length 0\n",__FUNCTION__,__LINE__);
++            pclose(fp);
++            fp = NULL;
++            if (stringline)
++            {
++                free(stringline);
++                stringline = NULL;
++            }
++            return -1;
++        }
++        line_number = strtok_r(stringline, ",", &ptr);
++        bytes = strtok_r(NULL, ",", &ptr);
++        saddr = strtok_r(NULL, ",", &ptr);
++        daddr = strtok_r(NULL, ",", &ptr);
++        mark = strtok_r(NULL, ",", &ptr);
++        if ((NULL == mark) || (NULL == bytes))
++        {
++            DBG_MONITOR_PRINT("[%s:%d] mark or bytes are NULL\n",__FUNCTION__,__LINE__);
++            pclose(fp);
++            fp = NULL;
++            if (stringline)
++            {
++                free(stringline);
++                stringline = NULL;
++            }
++            return -1;
++        }
++        if (0 == strncmp(mark,"0x35000000",10))
++        {
++            stat_bytes = strtoull(bytes,&ptr,10);
++        }
++        *total_stat_bytes += stat_bytes;
++    }
++    pclose(fp);
++    fp = NULL;
++    if (stringline)
++    {
++        free(stringline);
++        stringline = NULL;
++    }
++    return 0;
++}
++
++/*
+   * delete ip6tables rules for client
+   *
+   */
+@@ -1310,10 +1456,10 @@ int delIpv6Rules(char *addr)
+     }
+     else if (1 == ret)
+     {
+-        v_secure_system("ip6tables -t mangle -D FORWARD -s %s -o %s -j MARK --set-xmark 0x1",addr,curWanIfname);
+-        v_secure_system("ip6tables -t mangle -D FORWARD -d %s -i %s -j MARK --set-xmark 0x2",addr,curWanIfname);
+-        v_secure_system("ip6tables -t mangle -D TRAFFIC_ACCT -m mark --mark 0x1 -s %s -j ACCEPT",addr);
+-        v_secure_system("ip6tables -t mangle -D TRAFFIC_ACCT -m mark --mark 0x2 -d %s -j ACCEPT",addr);
++        v_secure_system("ip6tables -t mangle -D FORWARD -s %s -o %s -j MARK --set-xmark 0x10000/0xf0000",addr,curWanIfname);
++        v_secure_system("ip6tables -t mangle -D FORWARD -d %s -i %s -j MARK --set-xmark 0x20000/0xf0000",addr,curWanIfname);
++        v_secure_system("ip6tables -t mangle -D TRAFFIC_ACCT -m mark --mark 0x10000/0xf0000 -s %s -j ACCEPT",addr);
++        v_secure_system("ip6tables -t mangle -D TRAFFIC_ACCT -m mark --mark 0x20000/0xf0000 -d %s -j ACCEPT",addr);
+     }
+     return 0;
+ }

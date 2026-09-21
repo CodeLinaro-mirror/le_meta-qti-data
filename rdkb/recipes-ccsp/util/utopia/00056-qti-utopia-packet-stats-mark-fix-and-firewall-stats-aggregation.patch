@@ -1,0 +1,460 @@
+This patch file is from Qualcomm Technologies, Inc.
+and is provided under the following license:
+
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+
+From a5726a664f56b082064525ba43d05ab52e584fc6 Mon Sep 17 00:00:00 2001
+From: Amirthavarshini N <amirthav@qti.qualcomm.com>
+Date: Wed, 28 Oct 2026 19:46:32 +0000
+Subject: [PATCH] Fixes iptables mark values for packet-stats rules in Utopia and adds firewall chain stats aggregation with crash fixes for accurate TX/RX byte accounting 
+
+Signed-off-by: Amirthavarshini N <amirthav@qti.qualcomm.com>
+---
+ source/firewall/firewall.c          |  22 +--
+ source/firewall/firewall.h          |   2 +-
+ source/firewall/firewall_extn_qti.c | 239 +++++++++++++++++++++++-----
+ 3 files changed, 213 insertions(+), 50 deletions(-)
+
+diff --git a/source/firewall/firewall.c b/source/firewall/firewall.c
+index 5b63b1b..ab1f5d1 100644
+--- a/source/firewall/firewall.c
++++ b/source/firewall/firewall.c
+@@ -3162,19 +3162,19 @@ static int do_x_qcomrule_firewall(FILE* mangle_fp)
+     // Adding the DROP rule for marked packet in case of Blacklist in PREROUTING to handle DL and POSTROUTING to handle UL
+     if  (strncasecmp(query, "Blacklist", strlen("Blacklist")) == 0)
+     {
+-        fprintf(mangle_fp,"-I PREROUTING -m connmark --mark 53 -j DROP\n");
+-        fprintf(mangle_fp,"-I POSTROUTING -m connmark --mark 53 -j DROP\n");
++        fprintf(mangle_fp,"-I PREROUTING -m connmark --mark 0x35000000/0xff000000 -j DROP\n");
++        fprintf(mangle_fp,"-I POSTROUTING -m connmark --mark 0x35000000/0xff000000 -j DROP\n");
+     }
+     // Adding the ACCEPT rule for marked packet and default DROP rule for rest in case of Whitelist in PREROUTING to handle DL and POSTROUTING to handle UL
+     else if(strncasecmp(query, "Whitelist", strlen("Whitelist")) == 0)
+     {
+         fprintf(mangle_fp,"-A PREROUTING -i %s -j DROP\n",current_wan_ifname);
+         fprintf(mangle_fp,"-I POSTROUTING -o %s -j DROP\n",current_wan_ifname);
+-        fprintf(mangle_fp,"-I POSTROUTING -m connmark --mark 53 -j ACCEPT\n");
+-        fprintf(mangle_fp,"-I PREROUTING -m connmark --mark 53 -j ACCEPT\n");
++        fprintf(mangle_fp,"-I POSTROUTING -m connmark --mark 0x35000000/0xff000000 -j ACCEPT\n");
++        fprintf(mangle_fp,"-I PREROUTING -m connmark --mark 0x35000000/0xff000000 -j ACCEPT\n");
+         fprintf(mangle_fp,"-A OUTPUT -o %s -j DROP\n", current_wan_ifname);
+-        fprintf(mangle_fp,"-I OUTPUT -m connmark --mark 53 -j ACCEPT\n");
+-        fprintf(mangle_fp,"-I OUTPUT -o %s -j CONNMARK --set-mark 53\n", current_wan_ifname);
++        fprintf(mangle_fp,"-I OUTPUT -m connmark --mark 0x35000000/0xff000000 -j ACCEPT\n");
++        fprintf(mangle_fp,"-I OUTPUT -o %s -j CONNMARK --set-mark 0x35000000/0xff000000\n", current_wan_ifname);
+     }
+     else
+     {
+@@ -3286,9 +3286,9 @@ static int do_x_qcomrule_firewall(FILE* mangle_fp)
+                if (strcmp(protocol, "tcp_udp") == 0)
+                     strlcat(rule_udp, " -m conntrack --ctstate NEW", sizeof(rule_udp));
+             }
+-            strlcat(rule, " -j CONNMARK --set-mark 53", sizeof(rule));  // Adding connmark 53 to rule
++            strlcat(rule, " -j CONNMARK --set-mark 0x35000000/0xff000000", sizeof(rule));  // Adding connmark 0x35000000/0xff000000 to rule
+             if(strcmp(protocol, "tcp_udp") == 0)
+-                strlcat(rule_udp, " -j CONNMARK --set-mark 53", sizeof(rule_udp));
++                strlcat(rule_udp, " -j CONNMARK --set-mark 0x35000000/0xff000000", sizeof(rule_udp));
+             if (0 == strcmp("0", query)) {
+             // Delete rule using iptables command
+             if (direction[0] != '\0'&& strncasecmp(direction, "Downlink", strlen("Downlink")) == 0)
+@@ -14902,16 +14902,16 @@ static void flush_xqcomrule_conntrack_entries(int is_ipv6)
+     count = atoi(query);
+ 
+     /* Case 3: All rules deleted but firewall mode still active.
+-     * Flush all remaining mark=53 conntrack entries so existing
++     * Flush all remaining mark=0x35000000/0xff000000 conntrack entries so existing
+      * sessions are not allowed to continue under Whitelist mode. */
+     if (0 == count)
+     {
+         if (strncasecmp(firewall_rule_type, "Whitelist", strlen("Whitelist")) == 0)
+         {
+             if (!is_ipv6)
+-                v_secure_system("conntrack -D -m mark --mark 53 2>/dev/null");
++                v_secure_system("conntrack -D -m mark --mark 0x35000000/0xff000000 2>/dev/null");
+             else
+-                v_secure_system("conntrack -D -f ipv6 -m mark --mark 53 2>/dev/null");
++                v_secure_system("conntrack -D -f ipv6 -m mark --mark 0x35000000/0xff000000 2>/dev/null");
+         }
+         return;
+     }
+diff --git a/source/firewall/firewall.h b/source/firewall/firewall.h
+index bead20c..30dd64f 100644
+--- a/source/firewall/firewall.h
++++ b/source/firewall/firewall.h
+@@ -1008,7 +1008,7 @@ extern char speedboostportsv6[32];
+ #define MAX_NO_IPV6_INF 10
+ #define MAX_LEN_IPV6_INF 32
+ #define MAX_BUFF_LEN 350
+-
++#define BUFLEN_64 64
+ #ifdef WAN_FAILOVER_SUPPORTED
+ #if !defined(_PLATFORM_RASPBERRYPI_) && !defined(_PLATFORM_BANANAPI_R4_)
+ /**
+diff --git a/source/firewall/firewall_extn_qti.c b/source/firewall/firewall_extn_qti.c
+index 3f4da03..9d24bdb 100644
+--- a/source/firewall/firewall_extn_qti.c
++++ b/source/firewall/firewall_extn_qti.c
+@@ -266,10 +266,10 @@ int AddIPv4Rules(FILE *mangle_fp)
+         {
+            FIREWALL_DEBUG("[%s:%d] IsIp4tablesRuleAdded failed\n" COMMA __FUNCTION__ COMMA __LINE__);
+         }
+-        fprintf(mangle_fp, "-A FORWARD -s %s -o %s -j MARK --set-xmark 0x1\n",ip+1,current_wan_ifname);
+-        fprintf(mangle_fp, "-A FORWARD -d %s -i %s -j MARK --set-xmark 0x2\n",ip+1,current_wan_ifname);
+-        fprintf(mangle_fp, "-A TRAFFIC_ACCT -m mark --mark 0x1 -s %s -j ACCEPT\n",ip+1);
+-        fprintf(mangle_fp, "-A TRAFFIC_ACCT -m mark --mark 0x2 -d %s -j ACCEPT\n",ip+1);
++        fprintf(mangle_fp, "-A FORWARD -s %s -o %s -j MARK --set-xmark 0x10000/0xf0000\n",ip+1,current_wan_ifname);
++        fprintf(mangle_fp, "-A FORWARD -d %s -i %s -j MARK --set-xmark 0x20000/0xf0000\n",ip+1,current_wan_ifname);
++        fprintf(mangle_fp, "-A TRAFFIC_ACCT -m mark --mark 0x10000/0xf0000 -s %s -j ACCEPT\n",ip+1);
++        fprintf(mangle_fp, "-A TRAFFIC_ACCT -m mark --mark 0x20000/0xf0000 -d %s -j ACCEPT\n",ip+1);
+     }
+     fclose(fp);
+     fp = NULL;
+@@ -348,8 +348,8 @@ int packet_stats_disable(FILE *mangle_fp)
+     size_t len = 0;
+     char *line = NULL;
+     FILE *fp = NULL;
+-    char *ip_temp, *mac_temp;
+-    char *ip, *mac;
++    char *ip_temp = NULL;
++    char *ip = NULL;
+     char *saveptr;
+ 
+     fp = fopen(IPV4_STATS_FILE, "r");
+@@ -369,15 +369,13 @@ int packet_stats_disable(FILE *mangle_fp)
+     while ((nread = getline(&line, &len, fp)) != -1)
+     {
+         line[strlen(line) - 1] = '\0';
++        strtok_r(line, " ", &saveptr);
+         ip_temp = strtok_r(NULL, " ", &saveptr);
+-        mac_temp = strtok_r(NULL, " ", &saveptr);
+         ip = strstr(ip_temp, "=");
+-        mac = strstr(mac_temp, "=");
+-
+-        fprintf(mangle_fp, "-D FORWARD -s %s -m mac --mac-source %s -j MARK --set-xmark 0x1\n",ip+1,mac+1);
+-        fprintf(mangle_fp, "-D FORWARD -d %s -m mac --mac-source %s -j MARK --set-xmark 0x2\n",ip+1,mac+1);
+-        fprintf(mangle_fp, "-D TRAFFIC_ACCT -m mark --mark 0x1 -s %s -j ACCEPT\n",ip+1);
+-        fprintf(mangle_fp, "-D TRAFFIC_ACCT -m mark --mark 0x2 -d %s -j ACCEPT\n",ip+1);
++        fprintf(mangle_fp, "-D FORWARD -s %s -o %s -j MARK --set-xmark 0x10000/0xf0000\n",ip+1,current_wan_ifname);
++        fprintf(mangle_fp, "-D FORWARD -d %s -i %s -j MARK --set-xmark 0x20000/0xf0000\n",ip+1,current_wan_ifname);
++        fprintf(mangle_fp, "-D TRAFFIC_ACCT -m mark --mark 0x10000/0xf0000 -s %s -j ACCEPT\n",ip+1);
++        fprintf(mangle_fp, "-D TRAFFIC_ACCT -m mark --mark 0x20000/0xf0000 -d %s -j ACCEPT\n",ip+1);
+     }
+     fclose(fp);
+     fp = NULL;
+@@ -442,11 +440,10 @@ int packet_ipv6_stats_disable(FILE *mangle_fp)
+             err_ret = -1;
+             break;
+         }
+-
+-        fprintf(mangle_fp, "-D FORWARD -s %s -o %s -j MARK --set-xmark 0x1\n",ip+1,current_wan_ifname);
+-        fprintf(mangle_fp, "-D FORWARD -d %s -i %s -j MARK --set-xmark 0x2\n",ip+1,current_wan_ifname);
+-        fprintf(mangle_fp, "-D TRAFFIC_ACCT -m mark --mark 0x1 -s %s -j ACCEPT\n",ip+1);
+-        fprintf(mangle_fp, "-D TRAFFIC_ACCT -m mark --mark 0x2 -d %s -j ACCEPT\n",ip+1);
++        fprintf(mangle_fp, "-D FORWARD -s %s -o %s -j MARK --set-xmark 0x10000/0xf0000\n",ip+1,current_wan_ifname);
++        fprintf(mangle_fp, "-D FORWARD -d %s -i %s -j MARK --set-xmark 0x20000/0xf0000\n",ip+1,current_wan_ifname);
++        fprintf(mangle_fp, "-D TRAFFIC_ACCT -m mark --mark 0x10000/0xf0000 -s %s -j ACCEPT\n",ip+1);
++        fprintf(mangle_fp, "-D TRAFFIC_ACCT -m mark --mark 0x20000/0xf0000 -d %s -j ACCEPT\n",ip+1);
+     }
+     fclose(fp);
+     fp = NULL;
+@@ -465,24 +462,144 @@ int packet_ipv6_stats_disable(FILE *mangle_fp)
+     v_secure_system("rm -rf %s ",IPV6_STATS_FILE);
+     return 0;
+ }
++
++/*
++  * get software rx and tx bytes during WL&BL enable
++  * input : cmd - command to collect software stats
++  * output : total_stat_bytes - total stats bytes
++  * return value : -1 - failure; 0 - success
++  */
++static int getFirewallStats(char *cmd, uint64_t *total_stat_bytes)
++{
++    ssize_t nread;
++    size_t length = 0;
++    uint64_t stat_bytes = 0;
++    char *stringline = NULL, *bytes=NULL, *mark=NULL, *ptr=NULL;
++    FILE *fp = NULL;
++    if (NULL == cmd || NULL == total_stat_bytes)
++    {
++        FIREWALL_DEBUG("[%s:%d] input param NULL\n" COMMA __FUNCTION__ COMMA __LINE__);
++        return -1;
++    }
++    fp = popen(cmd,"r");
++    if (NULL == fp)
++    {
++        FIREWALL_DEBUG("[%s:%d] popen failed\n" COMMA __FUNCTION__ COMMA __LINE__);
++        return -1;
++    }
++    stringline = (char *)malloc(COMMAND_SIZE * sizeof(char));
++    if (NULL == stringline)
++    {
++        FIREWALL_DEBUG("[%s:%d] malloc failed\n" COMMA __FUNCTION__ COMMA __LINE__);
++        pclose(fp);
++        fp = NULL;
++        return -1;
++    }
++    while ((nread = getline(&stringline, &length, fp)) != -1)
++    {
++        if (strlen(stringline) > 0)
++        {
++            stringline[strlen(stringline) - 1] = '\0';
++        }
++        else
++        {
++            FIREWALL_DEBUG("[%s:%d] getline faied, string length 0\n" COMMA __FUNCTION__ COMMA __LINE__);
++            pclose(fp);
++            fp = NULL;
++            if (stringline)
++            {
++                free(stringline);
++                stringline = NULL;
++            }
++            return -1;
++        }
++        strtok_r(stringline, ",", &ptr);
++        bytes = strtok_r(NULL, ",", &ptr);
++        strtok_r(NULL, ",", &ptr);
++        strtok_r(NULL, ",", &ptr);
++        mark = strtok_r(NULL, ",", &ptr);
++        if ((NULL == mark) || (NULL == bytes))
++        {
++            FIREWALL_DEBUG("[%s:%d] mark or bytes are NULL\n" COMMA __FUNCTION__ COMMA __LINE__);
++            pclose(fp);
++            fp = NULL;
++            if (stringline)
++            {
++                free(stringline);
++                stringline = NULL;
++            }
++            return -1;
++        }
++        if (0 == strncmp(mark,"0x35000000",10))
++        {
++            stat_bytes = strtoull(bytes,&ptr,10);
++        }
++        *total_stat_bytes += stat_bytes;
++    }
++    pclose(fp);
++    fp = NULL;
++    if (stringline)
++    {
++        free(stringline);
++        stringline = NULL;
++    }
++    return 0;
++}
++
+ uint64_t getIPv4StatBytes(char *ipv4addr, bool is_tx_stat)
+ {
+     uint64_t stat_bytes = 0;
+     ssize_t nread;
+     size_t length = 0;
+-    unsigned int mark_val = 0;
+     char *stringline = NULL;
+     char cmd[COMMAND_SIZE]= {0};
+     char tmp[COMMAND_SIZE]={0};
+     char *bytes=NULL, *mark=NULL,*ptr;
+     FILE *fp = NULL;
+-
++    char firewall_rule[10] = {0};
++    char wan_ip_addr[16] = {0};
++    int ret = -1, sysevent_ret = -1;
++    char cmd_firewall[COMMAND_SIZE]= {0};
++    char tmp_firewall[COMMAND_SIZE]= {0};
++    uint64_t firewall_tx = 0, firewall_rx = 0;
+     if (NULL == ipv4addr)
+     {
+         FIREWALL_DEBUG("[%s:%d] input param NULL\n" COMMA __FUNCTION__ COMMA __LINE__);
+         return 0;
+     }
+-
++    syscfg_get( NULL, "firewall_rule_type", firewall_rule, sizeof(firewall_rule));
++    sysevent_ret = sysevent_get(sysevent_fd, sysevent_token, "current_wan_ipaddr", wan_ip_addr, sizeof(wan_ip_addr));
++    if (0 != sysevent_ret)
++    {
++        FIREWALL_DEBUG("[%s:%d] sysevent for current_wan_ipaddr failed!!!!\n" COMMA __FUNCTION__ COMMA __LINE__);
++    }
++    if (0 != strcmp(firewall_rule,"None"))
++    {
++        if (true == is_tx_stat)
++        {
++            snprintf(cmd_firewall, COMMAND_SIZE,"iptables -t mangle -L FORWARD -n -v -x  --line-numbers -w 2");
++            strlcat(cmd_firewall, IPTABLES_AWK_STATS, COMMAND_SIZE);
++            snprintf(tmp_firewall, COMMAND_SIZE, " | grep -w %s| grep -i 0x35000000", ipv4addr);
++            strlcat(cmd_firewall, tmp_firewall, COMMAND_SIZE);
++            ret = getFirewallStats(cmd_firewall, &firewall_tx);
++            if (-1 == ret)
++            {
++                firewall_tx = 0;
++            }
++        }
++        else
++        {
++            snprintf(cmd_firewall, COMMAND_SIZE,"iptables -t mangle -L PREROUTING -n -v -x  --line-numbers -w 2");
++            strlcat(cmd_firewall, IPTABLES_AWK_STATS, COMMAND_SIZE);
++            snprintf(tmp_firewall, COMMAND_SIZE, " | grep -w %s| grep -i 0x35000000", wan_ip_addr);
++            strlcat(cmd_firewall, tmp_firewall, COMMAND_SIZE);
++            ret = getFirewallStats(cmd_firewall, &firewall_rx);
++            if (-1 == ret)
++            {
++                firewall_rx = 0;
++            }
++        }
++    }
+     snprintf(cmd, COMMAND_SIZE,"iptables -t mangle -L TRAFFIC_ACCT -n -v -x  --line-numbers -w 2");
+     strlcat(cmd, IPTABLES_AWK_STATS, COMMAND_SIZE);
+     snprintf(tmp, COMMAND_SIZE, " | grep -w %s", ipv4addr);
+@@ -520,22 +637,21 @@ uint64_t getIPv4StatBytes(char *ipv4addr, bool is_tx_stat)
+             }
+             return 0;
+         }
+-        mark_val = strtoull(mark,&ptr,16);
+         if (false == is_tx_stat)
+         {
+-            /*receive bytes will be marked with 0x02*/
+-            if (mark_val%2 == 0)
++            /*receive bytes will be marked with 0x20000*/
++            if (0 == strncmp(mark,"0x20000",7))
+             {
+-                stat_bytes = strtoull(bytes,&ptr,10);
++                stat_bytes = strtoull(bytes,&ptr,10) + firewall_rx;
+                 break;
+             }
+         }
+         else
+         {
+-            /*transmit bytes will be marked with 0x01*/
+-            if (mark_val%2 != 0)
++            /*transmit bytes will be marked with 0x10000*/
++            if (0 == strncmp(mark,"0x10000",7))
+             {
+-                stat_bytes = strtoull(bytes,&ptr,10);
++                stat_bytes = strtoull(bytes,&ptr,10) + firewall_tx;
+                 break;
+             }
+         }
+@@ -745,31 +861,40 @@ uint64_t getIPv6StatBytes(char *mac, bool is_tx_stat)
+     ssize_t nread;
+     size_t length = 0;
+     char *line = NULL;
+-    char ipv6Addr[BUFFER_SIZE] = {0};
+-    char cmd[COMMAND_SIZE]= {0};
+-    char tmp[COMMAND_SIZE]={0};
++    char ipv6Addr[BUFLEN_64] = {0};
++    char cmd[BUFFER_SIZE]= {0};
++    char tmp[BUFFER_SIZE]={0};
+     char stringline[COMMAND_SIZE]={0};
+     char *ipaddr = NULL, *macaddr = NULL, *ptr;
+     char *ipaddr_temp = NULL, *macaddr_temp = NULL;
+     char *bytes=NULL, *saveptr;
+     FILE *stat_fp = NULL;
+     FILE *cmd_fp = NULL;
++    char firewall_rule[10] = {0};
++    int retval = -1;
++    char cmd_firewall[BUFFER_SIZE]= {0};
++    char tmp_firewall[BUFFER_SIZE]= {0};
++    uint64_t firewall_tx = 0, firewall_rx = 0;
+     if (NULL == mac)
+     {
++        FIREWALL_DEBUG("[%s:%d] invalid input param\n" COMMA __FUNCTION__ COMMA __LINE__);
+         return 0;
+     }
+     stat_fp = fopen("/tmp/ipv6_stats.txt","r");
+     if (NULL == stat_fp)
+     {
++        FIREWALL_DEBUG("[%s:%d] fopen failed for ipv6_stats.txt\n" COMMA __FUNCTION__ COMMA __LINE__);
+         return 0;
+     }
+     line = (char *) malloc(COMMAND_SIZE * sizeof(char));
+     if (NULL == line)
+     {
+         fclose(stat_fp);
++        FIREWALL_DEBUG("[%s:%d] malloc failed!!!\n" COMMA __FUNCTION__ COMMA __LINE__);
+         stat_fp = NULL;
+         return 0;
+     }
++    syscfg_get( NULL, "firewall_rule_type", firewall_rule, sizeof(firewall_rule));
+     while ((nread = getline(&line, &length, stat_fp)) != -1)
+     {
+         line[strlen(line) - 1] = '\0';
+@@ -799,23 +924,53 @@ uint64_t getIPv6StatBytes(char *mac, bool is_tx_stat)
+         {
+             continue;
+         }
+-        snprintf(cmd, COMMAND_SIZE,"ip6tables -t mangle -L TRAFFIC_ACCT -n -v -x  --line-numbers -w 2");
+-        strlcat(cmd, IP6TABLES_AWK_STATS, COMMAND_SIZE);
++        firewall_tx = 0;
++        firewall_rx = 0;
++        if (0 != strcmp(firewall_rule,"None"))
++        {
++            if (true == is_tx_stat)
++            {
++                snprintf(cmd_firewall, BUFFER_SIZE,"ip6tables -t mangle -L FORWARD -n -v -x  --line-numbers -w 2");
++                strlcat(cmd_firewall, IP6TABLES_AWK_STATS, BUFFER_SIZE);
++                snprintf(tmp_firewall, BUFFER_SIZE, " | grep -w %s |grep -i 0x35000000", ipv6Addr);
++                strlcat(cmd_firewall, tmp_firewall, BUFFER_SIZE);
++                retval = getFirewallStats(cmd_firewall, &firewall_tx);
++                if (-1 == retval)
++                {
++                    firewall_tx = 0;
++                }
++            }
++            else
++            {
++                snprintf(cmd_firewall, BUFFER_SIZE,"ip6tables -t mangle -L PREROUTING -n -v -x  --line-numbers -w 2");
++                strlcat(cmd_firewall, IP6TABLES_AWK_STATS, BUFFER_SIZE);
++                snprintf(tmp_firewall, BUFFER_SIZE, " | grep -w %s |grep -i 0x35000000", ipv6Addr);
++                strlcat(cmd_firewall, tmp_firewall, BUFFER_SIZE);
++                retval = getFirewallStats(cmd_firewall, &firewall_rx);
++                if (-1 == retval)
++                {
++                    firewall_rx = 0;
++                }
++            }
++        }
++        snprintf(cmd, BUFFER_SIZE,"ip6tables -t mangle -L TRAFFIC_ACCT -n -v -x  --line-numbers -w 2");
++        strlcat(cmd, IP6TABLES_AWK_STATS, BUFFER_SIZE);
+         if (false == is_tx_stat)
+         {
+-            /*receive bytes will be marked with 0x02*/
+-            snprintf(tmp, COMMAND_SIZE, " | grep -w %s |grep -i 0x2", ipv6Addr);
++            /*receive bytes will be marked with 0x20000*/
++            snprintf(tmp, BUFFER_SIZE, " | grep -w %s |grep -i 0x20000", ipv6Addr);
+         }
+         else
+         {
+-            /*transmit bytes will be marked with 0x01*/
+-            snprintf(tmp, COMMAND_SIZE, " | grep -w %s |grep -i 0x1", ipv6Addr);
++            /*transmit bytes will be marked with 0x10000*/
++            snprintf(tmp, BUFFER_SIZE, " | grep -w %s |grep -i 0x10000", ipv6Addr);
+         }
+-        strlcat(cmd, tmp, COMMAND_SIZE);
++        strlcat(cmd, tmp, BUFFER_SIZE);
+         cmd_fp = popen(cmd,"r");
+         if (cmd_fp == NULL)
+         {
+             //CcspTraceError(("[%s:%d] popen failed\n",__FUNCTION__,__LINE__));
++            FIREWALL_DEBUG("[%s:%d] popen failed\n" COMMA __FUNCTION__ COMMA __LINE__);
+             continue;
+         }
+         if(NULL != fgets(stringline,sizeof(stringline)-1,cmd_fp))
+@@ -839,6 +994,14 @@ uint64_t getIPv6StatBytes(char *mac, bool is_tx_stat)
+                 continue;
+             }
+             ipv6_stat_bytes = strtoull(bytes,&ptr,10);
++            if (true == is_tx_stat)
++            {
++                ipv6_stat_bytes = strtoull(bytes,&ptr,10) + firewall_tx;
++            }
++            else
++            {
++                ipv6_stat_bytes = strtoull(bytes,&ptr,10) + firewall_rx;
++            }
+         }
+         pclose(cmd_fp);
+         cmd_fp = NULL;
+-- 
+2.34.1
+
