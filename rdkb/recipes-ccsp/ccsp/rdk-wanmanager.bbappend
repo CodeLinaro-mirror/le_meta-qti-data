@@ -50,6 +50,7 @@ SRC_URI += " \
     file://00036-qti-Wanmanager-skip-eth1-bridge-add-when-vlan-enabled.patch \
     file://00037-qti-Wanmanager_RelayMode_support.patch \
     file://00038-qti-Wanmanager_cpu_utilization_fix.patch \
+    file://00039-qti-wanmanager-ECM-eth-backhaul.patch \
 "
 
 LDFLAGS_append = " -L${STAGING_LIBDIR} -lglib-2.0 "
