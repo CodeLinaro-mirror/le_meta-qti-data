@@ -1,0 +1,39 @@
+From f0d5262cc152acc49711c04d25342d92f473619d Mon Sep 17 00:00:00 2001
+From: Ananyasreya P P <ananyasr@qti.qualcomm.com>
+Date: Tue, 29 Sep 2026 05:19:10 +0000
+Subject: ModemManager dispose during connecting crash fix
+Signed-off-by: Ananyasreya P P <ananyasr@qti.qualcomm.com>
+---
+ src/mm-bearer-qmi.c | 15 +++++++++++++++
+ 1 file changed, 15 insertions(+)
+
+diff --git a/src/mm-bearer-qmi.c b/src/mm-bearer-qmi.c
+index fc3c2d13..428204c2 100644
+--- a/src/mm-bearer-qmi.c
++++ b/src/mm-bearer-qmi.c
+@@ -3436,7 +3436,22 @@ static void
+ dispose (GObject *object)
+ {
+     MMBearerQmi *self = MM_BEARER_QMI (object);
++    MMBaseBearer *base_bearer = MM_BASE_BEARER(self);
++    MMModemState state = MM_MODEM_STATE_UNKNOWN;
+ 
++    state = mm_base_bearer_get_status (base_bearer);
++
++    /* Cancel cancellable object if modem is in connecting state */
++    if(MM_MODEM_STATE_CONNECTING == state)
++    {
++        mm_obj_info(self,"Modem state is (%d) on dispose",state);
++
++        if(self->priv->ongoing_connect_user_cancellable)
++            g_cancellable_cancel (self->priv->ongoing_connect_user_cancellable);
++
++        if(self->priv->ongoing_connect_network_cancellable)
++            g_cancellable_cancel (self->priv->ongoing_connect_network_cancellable);
++    }
+     g_assert (!self->priv->ongoing_connect_user_cancellable);
+     g_assert (!self->priv->ongoing_connect_network_cancellable);
+     reset_bearer_connection (self, TRUE, TRUE);
+-- 
+2.34.1
+

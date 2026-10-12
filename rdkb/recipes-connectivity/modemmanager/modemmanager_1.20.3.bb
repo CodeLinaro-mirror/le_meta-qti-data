@@ -43,6 +43,9 @@ SRC_URI_append += " \
     file://00020-ModemManager_prevent_stale_bearer_connect_completion.patch \
     file://00021-ModemManager-map-missing-3GPP-call-end-reasons.patch \
     file://00022-bearer-qmi-request-and-log-apn-info-and-profile-id.patch \
+    file://00023-ModemManager_pdc_get_config_failure_fix.patch \
+    file://00024-ModemManager_dispose_during_connecting_crash_fix.patch \
+    file://00025-ModemManager_signalobject_accessing_optimization.patch \
 "
 
 S = "${UNPACKDIR}/git"
