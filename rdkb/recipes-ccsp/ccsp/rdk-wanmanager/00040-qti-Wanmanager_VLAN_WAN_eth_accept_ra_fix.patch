@@ -1,0 +1,73 @@
+This patch file is from Qualcomm Technologies, Inc.
+are provided under the following license:
+
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+
+From 468b7de6acc4ea53574639c80e0c7a12cf02cf72 Mon Sep 17 00:00:00 2001
+From: SANKETH GOPAL <sankgopa@qti.qualcomm.com>
+Date: Fri, 25 Sep 2026 06:06:55 +0000
+Subject: [PATCH] IP.Mode support for Eth WAN SLAAC
+
+Signed-off-by: Sanketh Gopal <sankgopa@qti.qualcomm.com>
+---
+ source/WanManager/wanmgr_sysevents.c | 12 ++++++++++++
+ 1 file changed, 12 insertions(+)
+
+Index: git/source/WanManager/wanmgr_sysevents.c
+===================================================================
+--- git.orig/source/WanManager/wanmgr_sysevents.c
++++ git/source/WanManager/wanmgr_sysevents.c
+@@ -1268,33 +1268,44 @@ void WanMgr_Configure_accept_ra(DML_VIRT
+         return;
+     }
+ 
++#ifndef _PLATFORM_SDX_
+     CcspTraceInfo(("%s %d %s accept_ra for interface %s\n", __FUNCTION__, __LINE__,EnableRa?"Enabling":"Disabling", pVirtIf->Name));
+     //Enable accept_ra to allow receiving RA all the time. This funtion  only blocks learning defult route from RA.
+     v_secure_system("sysctl -w net.ipv6.conf.%s.accept_ra=2",pVirtIf->Name);
++#endif
+ 
+     //SLAAC use case, Kernel should be handling the IP assignment over interface
+     if ( DML_WAN_IP_SOURCE_SLAAC == pVirtIf->IP.IPv6Source )
+     {
+-        v_secure_system("sysctl -w net.ipv6.conf.%s.accept_ra_pinfo=1",pVirtIf->Name);
++        v_secure_system("sysctl -w net/ipv6/conf/%s/accept_ra_pinfo=1",pVirtIf->Name);
+     }
+     else
+     {
+-        v_secure_system("sysctl -w net.ipv6.conf.%s.accept_ra_pinfo=0",pVirtIf->Name);
++        v_secure_system("sysctl -w net/ipv6/conf/%s/accept_ra_pinfo=0",pVirtIf->Name);
+     }
+ 
++    CcspTraceInfo(("%s %d %s accept_ra for interface %s\n", __FUNCTION__, __LINE__,EnableRa?"Enabling":"Disabling", pVirtIf->Name));
+     if(EnableRa)
+     {
+-        v_secure_system("sysctl -w net.ipv6.conf.%s.router_solicitations=3",pVirtIf->Name);
+-        v_secure_system("sysctl -w net.ipv6.conf.%s.forwarding=1",pVirtIf->Name);
+-        v_secure_system("sysctl -w net.ipv6.conf.%s.accept_ra_defrtr=1",pVirtIf->Name); //Learn defult route from the RA.
+-        v_secure_system("sysctl -w net.ipv6.conf.all.forwarding=1");
++#ifdef _PLATFORM_SDX_
++        //Enable accept_ra to allow receiving RA all the time. This funtion  only blocks learning defult route from RA.
++        v_secure_system("sysctl -w net/ipv6/conf/%s/accept_ra=2",pVirtIf->Name);
++#endif
++        v_secure_system("sysctl -w net/ipv6/conf/%s/router_solicitations=3",pVirtIf->Name);
++        v_secure_system("sysctl -w net/ipv6/conf/%s/forwarding=1",pVirtIf->Name);
++        v_secure_system("sysctl -w net/ipv6/conf/%s/accept_ra_defrtr=1",pVirtIf->Name); //Learn defult route from the RA.
++        v_secure_system("sysctl -w net/ipv6/conf/all/forwarding=1");
+         CcspTraceInfo(("%s %d Enabling forwarding for interface %s\n", __FUNCTION__, __LINE__,pVirtIf->Name));
+     }
+     else
+     {
++#ifdef _PLATFORM_SDX_
++        //disabling accept_ra so that the RA is not used and ipv6 is not assigned, along with blocking the default route.
++        v_secure_system("sysctl -w net/ipv6/conf/%s/accept_ra=0",pVirtIf->Name);
++#endif
+         //Only accept_ra_defrtr set to false to block setting default route.
+-        v_secure_system("sysctl -w net.ipv6.conf.%s.router_solicitations=0",pVirtIf->Name);
+-        v_secure_system("sysctl -w net.ipv6.conf.%s.accept_ra_defrtr=0",pVirtIf->Name); 
++        v_secure_system("sysctl -w net/ipv6/conf/%s/router_solicitations=0",pVirtIf->Name);
++        v_secure_system("sysctl -w net/ipv6/conf/%s/accept_ra_defrtr=0",pVirtIf->Name);
+     }
+ }
+ 
