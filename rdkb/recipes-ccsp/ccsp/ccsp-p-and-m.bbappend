@@ -46,6 +46,7 @@ SRC_URI += " \
               file://00035-qti-ccsp-p-and-m-cpu_utilization_fix.patch \
               file://00036-qti-ccsp-p-and-m-brlan0_v6_IP_flush_fix.patch \
               file://00037-qti-ccsp-p-and-m-DefaultLocalIPv4SubnetRange_bootstrap_fallback.patch \
+              file://00038-qti-ccsp-p-and-m-ipInterface1-erouter0-fix.patch \
 "
 SECURITY_CFLAGS_remove += " -Werror=format-security -Werror=format "
 SECURITY_CFLAGS_append += " -Wno-error=format-security -Wno-error=format "
