@@ -53,3 +53,9 @@ RDEPENDS:packagegroup-qti-data:remove:qcs610-odk-64 = " \
     dataipa \
     datarmnet \
     "
+RDEPENDS:packagegroup-qti-data:append:sun = " \
+    data-devicetree \
+    "
+RDEPENDS:packagegroup-qti-data:remove:sun = " \
+    datarmnet \
+    "
