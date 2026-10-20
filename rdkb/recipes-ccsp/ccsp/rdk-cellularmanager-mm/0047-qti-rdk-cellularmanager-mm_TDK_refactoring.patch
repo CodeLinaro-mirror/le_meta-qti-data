@@ -1,0 +1,43 @@
+This patch file is from Qualcomm Technologies, Inc.
+and is provided under the following license:
+
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+From 62d094ef1cfa7d3761989f4d1154adb84f3cb048 Mon Sep 17 00:00:00 2001
+From: Adnan Mohamed Rias <adnanmoh@qti.qualcomm.com>
+Date: Sun, 27 Sep 2026 21:50:44 +0000
+Subject: TDK refactoring
+Signed-off-by: Adnan Mohamed Rias <adnanmoh@qti.qualcomm.com>
+---
+ source/CellularManager/cellular_hal.h | 15 +++++++++++++++
+ 1 file changed, 15 insertions(+)
+
+diff --git a/source/CellularManager/cellular_hal.h b/source/CellularManager/cellular_hal.h
+index 073ef84..6a99207 100755
+--- a/source/CellularManager/cellular_hal.h
++++ b/source/CellularManager/cellular_hal.h
+@@ -1212,6 +1212,21 @@ CELLULAR_RDK_DEVICETYPE cellular_hal_get_modem_device_type();
+ int cellular_hal_set_modem_device_type(CELLULAR_RDK_DEVICETYPE devType, void *pstModemInfo);
+ 
+ #ifdef CM_EXTN_SUPPORTED
++/* cellular_hal_extn_get_usim_card_status function */
++/**
++* @description - This API get the card status of the USIM from modem.
++*
++* @param[in] None
++*
++* @param[out] CellularUICCStatus_t - The enum filled with current SIM status by lower layer.
++*
++* @return The status of the operation
++* @retval RETURN_OK if successful
++* @retval RETURN_ERR if any error is detected
++*
++*/
++int cellular_hal_extn_get_usim_card_status(CellularUICCStatus_t *cardStatus);
++
+ /* cellular_hal_extn_profile_create function */
+ /**
+ * @description - This API creates a new APN profile.
+-- 
+2.34.1
+
