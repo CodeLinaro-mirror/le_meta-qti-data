@@ -1,0 +1,49 @@
+This patch file is from Qualcomm Technologies, Inc.
+and is provided under the following license:
+
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+
+From 5d97cff877442985a99dbbd7f2719d447d12be64 Mon Sep 17 00:00:00 2001
+From: Amirthavarshini N <amirthav@qti.qualcomm.com>
+Date: Sat, 17 Oct 2026 10:37:07 +0000
+Subject: [PATCH] ccsp-common-library-fix-null-bus-info-rbus-deref
+
+Signed-off-by: Amirthavarshini N <amirthav@qti.qualcomm.com>
+---
+ source/util_api/ccsp_msg_bus/ccsp_base_api.c | 12 ++++++++++++
+ 1 file changed, 12 insertions(+)
+
+diff --git a/source/util_api/ccsp_msg_bus/ccsp_base_api.c b/source/util_api/ccsp_msg_bus/ccsp_base_api.c
+index 56e414a..3e6482a 100644
+--- a/source/util_api/ccsp_msg_bus/ccsp_base_api.c
++++ b/source/util_api/ccsp_msg_bus/ccsp_base_api.c
+@@ -584,6 +584,12 @@ int CcspBaseIf_getParameterValues_rbus(
+     size_t len;
+     CCSP_MESSAGE_BUS_INFO *bus_info = (CCSP_MESSAGE_BUS_INFO *)bus_handle;
+     rbusProperty_t outputVals = NULL;
++
++    if (bus_info == NULL)
++    {
++        CcspTraceError(("%s: bus_info is NULL\n", __FUNCTION__));
++        return CCSP_FAILURE;
++    }
+     /* There is a case which we have seen in RDKB-29328, where set is called with Size as 0.
+      * No action to be taken for that..
+      */
+@@ -1507,6 +1513,12 @@ int CcspBaseIf_registerCapabilities_rbus(
+     int isSubCacheLoaded = 0;
+     CCSP_MESSAGE_BUS_INFO *bus_info = (CCSP_MESSAGE_BUS_INFO *)bus_handle;
+ 
++    if (bus_info == NULL)
++    {
++        CcspTraceError(("%s: bus_info is NULL\n", __FUNCTION__));
++        return CCSP_FAILURE;
++    }
++
+     isSubCacheLoaded = Ccsp_RbusSubscriptions_create(component_name);
+     for(i = 0; i < size; i++)
+     {
+-- 
+2.34.1
+
