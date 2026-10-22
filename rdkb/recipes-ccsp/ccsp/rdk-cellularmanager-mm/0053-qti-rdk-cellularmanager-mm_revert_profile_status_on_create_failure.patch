@@ -1,0 +1,34 @@
+This patch file is from Qualcomm Technologies, Inc.
+and is provided under the following license:
+
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+From 172cf0f51aff9767f75bdaaaebf8927beeefdf85 Mon Sep 17 00:00:00 2001
+From: Ananyasreya P P <ananyasr@qti.qualcomm.com>
+Date: Thu, 22 Oct 2026 08:49:26 +0000
+Subject: Fix for call not coming up if modem side apn is set after
+ setting apps side apn, connect backhaul and autoconnect
+Signed-off-by: Ananyasreya P P <ananyasr@qti.qualcomm.com>
+---
+ source/CellularManager/cellularmgr_sm.c | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/source/CellularManager/cellularmgr_sm.c b/source/CellularManager/cellularmgr_sm.c
+index 98db6c0..7cf731d 100755
+--- a/source/CellularManager/cellularmgr_sm.c
++++ b/source/CellularManager/cellularmgr_sm.c
+@@ -952,7 +952,10 @@ static CellularPolicySmState_t TransitionRegistered( void )
+ 
+     if (RETURN_OK != cellular_hal_extn_profile_create( &(gpstCellularPolicyCtrl->stContextProfile), CellularMgrProfileStatusCBForSM, bRecoveryEnabled))
+     {
+-       CcspTraceInfo(("%s %d PROFILE CREATE FAILED!!\n", __FUNCTION__, __LINE__));/*Revert the Profile selection status - either APN is not valid or current APN is not yet set*/
++        /*Revert the Profile selection status - either APN is not valid or current APN is not yet set*/
++       CcspTraceInfo(("%s %d PROFILE CREATE FAILED!!, resetting profile selection status, returning to REGISTERED state \n", __FUNCTION__, __LINE__));
++       gpstCellularPolicyCtrl->enDeviceProfileSelectionStatus = DEVICE_PROFILE_STATUS_NOT_READY;
++       return CELLULAR_STATE_REGISTERED;
+     }
+     cellular_hal_extn_set_signal_refresh_rate();
+ #else
+-- 
+2.34.1
+

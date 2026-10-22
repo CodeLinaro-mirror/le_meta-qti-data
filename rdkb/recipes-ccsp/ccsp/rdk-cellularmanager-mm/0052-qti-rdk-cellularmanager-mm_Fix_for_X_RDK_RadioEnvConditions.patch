@@ -1,0 +1,30 @@
+This patch file is from Qualcomm Technologies, Inc.
+and is provided under the following license:
+
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+From 1f1ee7b3300aa14a34e4441ea970c666d9faa9d8 Mon Sep 17 00:00:00 2001
+From: Ananyasreya P P <ananyasr@qti.qualcomm.com>
+Date: Wed, 28 Oct 2026 06:27:36 +0000
+Subject: Fix for UNAVAILABLE, "X_RDK_RadioEnvConditions" DM after FR.
+Signed-off-by: Ananyasreya P P <ananyasr@qti.qualcomm.com>
+
+---
+ source/CellularManager/cellularmgr_sm.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/source/CellularManager/cellularmgr_sm.c b/source/CellularManager/cellularmgr_sm.c
+index e3f7ae3..0bc822c 100755
+--- a/source/CellularManager/cellularmgr_sm.c
++++ b/source/CellularManager/cellularmgr_sm.c
+@@ -1676,6 +1676,7 @@ static CellularPolicySmState_t StateRegistered( void )
+         ( TRUE == gpstCellularPolicyCtrl->bIPv4WaitingForPacketStatus ) ||
+         ( TRUE == gpstCellularPolicyCtrl->bIPv6WaitingForPacketStatus ) )
+     {
++        cellular_hal_extn_set_signal_refresh_rate();
+         return ( CELLULAR_STATE_REGISTERED );
+     }
+ 
+-- 
+2.34.1
+

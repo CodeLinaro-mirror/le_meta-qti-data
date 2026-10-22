@@ -1,0 +1,38 @@
+This patch file is from Qualcomm Technologies, Inc.
+and is provided under the following license:
+
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+From 9ff1feac028791322123bed568958f92e180a9ea Mon Sep 17 00:00:00 2001
+From: Ananyasreya P P <ananyasr@qti.qualcomm.com>
+Date: Thu, 22 Oct 2026 05:55:23 +0000
+Subject: [PATCH] Fix for Displaying full length Device.Cellular.X_RDK_Uicc.{i}.Iccid value.
+Signed-off-by: Ananyasreya P P <ananyasr@qti.qualcomm.com>
+---
+ source/CellularManager/cellular_hal.h | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/source/CellularManager/cellular_hal.h b/source/CellularManager/cellular_hal.h
+index 08ba411..da9b033 100755
+--- a/source/CellularManager/cellular_hal.h
++++ b/source/CellularManager/cellular_hal.h
+@@ -117,6 +117,7 @@ extern int g_KpiRecordFlag;
+ #define CELLULAR_SLOT_ID_UNKNOWN                  (-1)
+ #define CELLULAR_PDP_CONTEXT_UNKNOWN              (-1)
+ #define CELLULAR_PACKET_DATA_INVALID_HANDLE       (0xFFFFFFFF)
++#define CELLULAR_HAL_ICCID_MAX_LENGTH             (21)
+ 
+ typedef enum _CELLULAR_RDK_DEVICETYPE
+ {
+@@ -371,7 +372,7 @@ typedef  struct
+     CellularUICCApplication_t   Application;
+     CellularUICCStatus_t        Status;
+     char                        MnoName[32];
+-    char                        iccid[20];
++    char                        iccid[CELLULAR_HAL_ICCID_MAX_LENGTH];
+     char                        msisdn[20];
+ 
+ } CellularUICCSlotInfoStruct;
+-- 
+2.34.1
+
