@@ -51,6 +51,7 @@ SRC_URI += " \
     file://00037-qti-Wanmanager_RelayMode_support.patch \
     file://00038-qti-Wanmanager_cpu_utilization_fix.patch \
     file://00039-qti-wanmanager-ECM-eth-backhaul.patch \
+    file://00040-qti-Wanmanager_VLAN_WAN_eth_accept_ra_fix.patch \
 "
 
 LDFLAGS_append = " -L${STAGING_LIBDIR} -lglib-2.0 "
