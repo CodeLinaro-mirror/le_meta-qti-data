@@ -48,6 +48,7 @@ SRC_URI += " \
               file://00037-qti-ccsp-p-and-m-DefaultLocalIPv4SubnetRange_bootstrap_fallback.patch \
               file://00038-qti-ccsp-p-and-m-ipInterface1-erouter0-fix.patch \
               file://00039-qti-ccsp-p-and-m_increase-lan-vlan-limit.patch \
+              file://00040-qti-ccsp-p-and-m-EthWan_up_fix.patch \
 "
 SECURITY_CFLAGS_remove += " -Werror=format-security -Werror=format "
 SECURITY_CFLAGS_append += " -Wno-error=format-security -Wno-error=format "

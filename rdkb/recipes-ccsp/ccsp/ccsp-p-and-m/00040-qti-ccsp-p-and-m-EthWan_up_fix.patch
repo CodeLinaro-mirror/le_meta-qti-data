@@ -1,0 +1,29 @@
+This patch file is from Qualcomm Technologies, Inc.
+are provided under the following license:
+
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+
+From 5f369b5aa9a252cc2ca5b5a3992276cfe13cb91a Mon Sep 17 00:00:00 2001
+From: SANKETH GOPAL <sankgopa@qti.qualcomm.com>
+Date: Mon, 19 Oct 2026 08:36:11 +0000
+Subject: [PATCH] debug_slaac
+
+Signed-off-by: Sanketh Gopal <sankgopa@qti.qualcomm.com>
+---
+ source-arm/TR-181/board_sbapi/cosa_dhcpv6_apis_ext.c | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+Index: git/source-arm/TR-181/board_sbapi/cosa_dhcpv6_apis_ext.c
+===================================================================
+--- git.orig/source-arm/TR-181/board_sbapi/cosa_dhcpv6_apis_ext.c
++++ git/source-arm/TR-181/board_sbapi/cosa_dhcpv6_apis_ext.c
+@@ -232,7 +232,7 @@ void ipv6_ethwan_slaac(char* Ifname)
+     char other_flag_value[64] = {0};
+     char out[128] = {0};
+ 
+-    commonSyseventGet("lan_prefix", buff, sizeof(buff));
++    commonSyseventGet("ipv6_prefix", buff, sizeof(buff));
+     fp1 = v_secure_popen("r"," ip -6 addr show dev %s scope global | grep inet6 | awk '{print$2}' | head -1 ",Ifname);
+     if(fp1 != NULL)
+     {

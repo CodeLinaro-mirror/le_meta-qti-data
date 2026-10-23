@@ -1,0 +1,37 @@
+This patch file is from Qualcomm Technologies, Inc.
+are provided under the following license:
+
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+
+From 0b63126479cb524521974cd82961d64d4057bc67 Mon Sep 17 00:00:00 2001
+From: SANKETH GOPAL <sankgopa@qti.qualcomm.com>
+Date: Mon, 19 Oct 2026 07:21:09 +0000
+Subject: [PATCH] IPv6 only mode handling
+
+Signed-off-by: Sanketh Gopal <sankgopa@qti.qualcomm.com>
+---
+ source/TR-181/middle_layer_src/wanmgr_dml_iface_v2_apis.c | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/source/TR-181/middle_layer_src/wanmgr_dml_iface_v2_apis.c b/source/TR-181/middle_layer_src/wanmgr_dml_iface_v2_apis.c
+index c59c1b6..4ca9dcd 100644
+--- a/source/TR-181/middle_layer_src/wanmgr_dml_iface_v2_apis.c
++++ b/source/TR-181/middle_layer_src/wanmgr_dml_iface_v2_apis.c
+@@ -2221,6 +2221,13 @@ BOOL WanIfIpCfg_SetParamUlongValue(ANSC_HANDLE hInsContext, char* ParamName, ULO
+                     UINT uMode = (UINT)uValue;
+                     WanMgr_Rbus_EventPublishHandler(WANMGR_CELLULAR_BH_IP_MODE, &uMode, RBUS_UINT64);
+                 }
++                if(strstr(p_VirtIf->Name, "eth") != NULL)
++                {
++                    if((p_VirtIf->IP.Mode == DML_WAN_IP_MODE_IPV6_ONLY) ||(p_VirtIf->IP.Mode == DML_WAN_IP_MODE_DUAL_STACK))
++                    {
++                        WanMgr_Configure_accept_ra(p_VirtIf, TRUE);
++                    }
++                }
+             }
+             ret = TRUE;
+         }
+-- 
+2.34.1
+
