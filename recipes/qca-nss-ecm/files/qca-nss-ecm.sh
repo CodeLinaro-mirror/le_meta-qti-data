@@ -126,6 +126,14 @@ unload_ecm_ae_select() {
 
 }
 
+unload_wifi_plugins() {
+
+	if [ -d /sys/module/qca_wifi_nss_plugins ]; then
+		rmmod qca_wifi_nss_plugins
+	fi
+
+}
+
 pre_start() {
 	#Pre-Start Commands
 
@@ -214,6 +222,9 @@ pre_stop() {
 
 	#Unload ECM_AE_SELECT
 	unload_ecm_ae_select
+
+	#Unload QCA_WIFI_NSS_PLUGINS
+	unload_wifi_plugins
 
 	echo "pre_stop"
 
