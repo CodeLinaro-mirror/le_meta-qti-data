@@ -56,6 +56,7 @@ SRC_URI:append = " \
     file://00051-qti-utopia-fix-sitefilter-hw-accel-bypass.patch \
     file://00052-qti-utopia-WLAN-IPPT-toggle.patch \
     file://00053-qti-utopia-fix-vlan-ifs-leak-ippt.patch \
+    file://00054-qti-utopia-fix-brlan0-ipv6-persist-after-IPPT-cellular-teardown.patch \
 "
 do_install:append() {
     install -m 0755 ${UNPACKDIR}/service_sshd_qti.sh \

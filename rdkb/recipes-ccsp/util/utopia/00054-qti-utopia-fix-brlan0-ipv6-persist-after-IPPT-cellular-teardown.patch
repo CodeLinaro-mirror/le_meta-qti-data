@@ -1,0 +1,41 @@
+This patch file is from Qualcomm Technologies, Inc.
+and is provided under the following license:
+
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+
+From bdfd8f62d7f51d2b6b04a79f78bfc8099745eabf Mon Sep 17 00:00:00 2001
+From: Amirthavarshini N <amirthav@qti.qualcomm.com>
+Date: Mon, 26 Oct 2026 15:16:20 +0000
+Subject: [PATCH] qti-utopia-fix-brlan0-ipv6-persist-after-IPPT-cellular-teardown
+
+Signed-off-by: Amirthavarshini N <amirthav@qti.qualcomm.com>
+---
+ source/scripts/init/service.d/service_lan.sh | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/source/scripts/init/service.d/service_lan.sh b/source/scripts/init/service.d/service_lan.sh
+index c89d1bf..328fcac 100755
+--- a/source/scripts/init/service.d/service_lan.sh
++++ b/source/scripts/init/service.d/service_lan.sh
+@@ -399,13 +399,15 @@ do_start()
+    if [ "$SYSEVENT_wan_status" != "started" ] || [ "$IPPT_Enable" != "true" ] || [ "$IPPT_Mode" != "$IPPT_WITHOUT_NAT" ]; then
+        ip addr add "$SYSCFG_lan_ipaddr"/"$SYSCFG_lan_netmask" broadcast + dev "$SYSCFG_lan_ifname"
+    fi
+-   ip -6 addr add "$SYSEVT_lan_ipaddr_v6"/"$SYSEVT_lan_prefix_v6" dev "$SYSCFG_lan_ifname" valid_lft forever preferred_lft forever
+    ip link set "$SYSCFG_lan_ifname" up 
+    ip link set "$SYSCFG_lan_ifname" allmulticast on 
+    echo 1 > /proc/sys/net/ipv6/conf/"$SYSCFG_lan_ifname"/autoconf
+    echo 1 > /proc/sys/net/ipv6/conf/"$SYSCFG_lan_ifname"/disable_ipv6
+    echo 0 > /proc/sys/net/ipv6/conf/"$SYSCFG_lan_ifname"/disable_ipv6
+-   ip -6 addr add "$SYSEVT_lan_ipaddr_v6"/"$SYSEVT_lan_prefix_v6" dev "$SYSCFG_lan_ifname" valid_lft forever preferred_lft forever
++   # Only add the brlan0 IPv6 global address while WAN is actually started
++   if [ "$SYSEVENT_wan_status" = "started" ]; then
++       ip -6 addr add "$SYSEVT_lan_ipaddr_v6"/"$SYSEVT_lan_prefix_v6" dev "$SYSCFG_lan_ifname" valid_lft forever preferred_lft forever
++   fi
+    # For USGv2 Only: setup policy routing for packet to LAN interface (from eRouter WAN Interface IP address)
+    SUBNET=`subnet "$SYSCFG_lan_ipaddr" "$SYSCFG_lan_netmask"`
+    MASKBITS=`mask2cidr "$SYSCFG_lan_netmask"`
+-- 
+2.34.1
+
