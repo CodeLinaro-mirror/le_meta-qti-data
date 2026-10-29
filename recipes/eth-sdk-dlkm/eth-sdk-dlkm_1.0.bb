@@ -114,7 +114,7 @@ do_install() {
 	install -m 0755 ${ETH_CLI_DIR}/eth-cfg ${D}${sbindir}/eth-cfg
 
 	install -d ${D}${sysconfdir}/data/eth
-	install -m 0755 ${ETH_CLI_DIR}/set_eth_perf ${D}${sysconfdir}/data/eth/set_eth_perf
+	install -m 0755 ${ETH_CLI_DIR}/set_eth_config ${D}${sysconfdir}/data/eth/set_eth_config
 }
 
 # -----------------------------------------------------------------------
@@ -149,7 +149,7 @@ FILES:${PN} += "${systemd_unitdir}/system/*.service"
 FILES:${PN} += "${sysconfdir}/modules-load.d"
 FILES:${PN} += "${sbindir}/eth-qos"
 FILES:${PN} += "${sbindir}/eth-cfg"
-FILES:${PN} += "${sysconfdir}/data/eth/set_eth_perf"
+FILES:${PN} += "${sysconfdir}/data/eth/set_eth_config"
 
 do_remove[noexec] = "1"
 # vim: syntax=bitbake

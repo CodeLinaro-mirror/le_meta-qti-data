@@ -71,7 +71,7 @@ define KernelPackage/$(PKG_NAME)/install
 	$(INSTALL_BIN) $(LOCAL_CLI_SRC)/eth-cfg $(1)/usr/sbin/eth-cfg
 	$(INSTALL_BIN) $(LOCAL_CLI_SRC)/eth-qos $(1)/usr/sbin/eth-qos
 	$(INSTALL_DIR) $(1)/etc/data/eth
-	$(INSTALL_BIN) $(LOCAL_CLI_SRC)/set_eth_perf $(1)/etc/data/eth/set_eth_perf
+	$(INSTALL_BIN) $(LOCAL_CLI_SRC)/set_eth_config $(1)/etc/data/eth/set_eth_config
 endef
 
 $(eval $(call KernelPackage,$(PKG_NAME)))
