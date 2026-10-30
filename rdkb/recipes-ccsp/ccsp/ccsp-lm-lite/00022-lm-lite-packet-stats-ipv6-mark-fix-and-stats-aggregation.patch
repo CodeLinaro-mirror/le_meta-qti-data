@@ -1,0 +1,344 @@
+This patch file is from Qualcomm Technologies, Inc.
+and is provided under the following license:
+
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+
+From 8a47cab2d3b038780690dfc24f1182c3f28ed7fd Mon Sep 17 00:00:00 2001
+From: Hanna Jose <hjose@qti.qualcomm.com>
+Date: Mon, 21 Sep 2026 06:25:22 +0000
+Subject: [PATCH] [Description]:Fixes IPv6 packet-stats byte counting in
+ LM-Lite by correcting iptables mark values and adding firewall chain stats
+ aggregation for accurate TX/RX reporting.
+
+Signed-off-by: Hanna Jose <hjose@qti.qualcomm.com>
+---
+ source/lm/lm_main.c | 221 +++++++++++++++++++++++++++++++++++++++-----
+ 1 file changed, 196 insertions(+), 25 deletions(-)
+
+Index: git/source/lm/lm_main.c
+===================================================================
+--- git.orig/source/lm/lm_main.c
++++ git/source/lm/lm_main.c
+@@ -5418,6 +5418,91 @@ ANSC_STATUS getInterfaceFromMac(char *ma
+     }
+     return ANSC_STATUS_SUCCESS;
+ }
++/*
++* input : cmd - command to collect software stats
++* output : total_stat_bytes - total stats bytes
++* return value : -1 - failure; 0 - success
++*/
++static int getFirewallStats(char *cmd, uint64_t *total_stat_bytes)
++{
++    ssize_t nread;
++    size_t length = 0;
++    size_t str_len = 0;
++    uint64_t stat_bytes = 0;
++    char *stringline = NULL, *bytes=NULL, *mark=NULL, *ptr=NULL;
++    FILE *fp = NULL;
++
++    if (NULL == cmd || NULL == total_stat_bytes)
++    {
++        CcspTraceError(("[%s:%d] input param NULL\n",__FUNCTION__,__LINE__));
++        return -1;
++    }
++    fp = popen(cmd,"r");
++    if (NULL == fp)
++    {
++        CcspTraceError(("[%s:%d] popen failed\n",__FUNCTION__,__LINE__));
++        return -1;
++    }
++    stringline = (char *)malloc(CMD_SIZE * sizeof(char));
++    if (NULL == stringline)
++    {
++        CcspTraceError(("[%s:%d] malloc failed\n",__FUNCTION__,__LINE__));
++        pclose(fp);
++        fp = NULL;
++        return -1;
++    }
++    while ((nread = getline(&stringline, &length, fp)) != -1)
++    {
++        str_len = strlen(stringline);
++        if (str_len > 0)
++        {
++            stringline[str_len - 1] = '\0';
++        }
++        else
++        {
++            CcspTraceError(("[%s:%d] getline faied, string length 0\n",__FUNCTION__,__LINE__));
++            pclose(fp);
++            fp = NULL;
++            if (stringline)
++            {
++                free(stringline);
++                stringline = NULL;
++            }
++            return -1;
++        }
++        strtok_r(stringline, ",", &ptr);
++        bytes = strtok_r(NULL, ",", &ptr);
++        strtok_r(NULL, ",", &ptr);
++        strtok_r(NULL, ",", &ptr);
++        mark = strtok_r(NULL, ",", &ptr);
++        if ((NULL == mark) || (NULL == bytes))
++        {
++            CcspTraceError(("[%s:%d] mark or bytes are NULL\n",__FUNCTION__,__LINE__));
++            pclose(fp);
++            fp = NULL;
++            if (stringline)
++            {
++                free(stringline);
++                stringline = NULL;
++            }
++            return -1;
++        }
++        if (0 == strncmp(mark,"0x35000000",10))
++        {
++            stat_bytes = strtoull(bytes,&ptr,10);
++        }
++        *total_stat_bytes += stat_bytes;
++    }
++    pclose(fp);
++    fp = NULL;
++    if (stringline)
++    {
++        free(stringline);
++        stringline = NULL;
++    }
++    return 0;
++}
++
+ 
+  /*
+   * Get stats byte from iptables for ipv4 address
+@@ -5430,23 +5515,65 @@ uint64_t getIPv4StatBytes(char *ipv4addr
+     uint64_t stat_bytes = 0;
+     ssize_t nread;
+     size_t length = 0;
+-    unsigned int mark_val = 0;
+     char cmd[COMMAND_SIZE]= {0};
+     char tmp[COMMAND_SIZE]={0};
+     char *stringline = NULL;
++    char firewall_rule[10] = {0};
++    char wan_ip_addr[16] = {0};
++    FILE *fp_wanaddr = NULL;
+     char *bytes=NULL, *mark=NULL,*ptr;
+     FILE *fp = NULL;
+-
++    int ret = -1;
++    char cmd_firewall[COMMAND_SIZE]= {0};
++    char tmp_firewall[COMMAND_SIZE]= {0};
++    uint64_t firewall_tx = 0, firewall_rx = 0;
+     if (NULL == ipv4addr)
+     {
+         CcspTraceError(("[%s:%d] input param NULL\n",__FUNCTION__,__LINE__));
+         return 0;
+     }
++    syscfg_get( NULL, "firewall_rule_type", firewall_rule, sizeof(firewall_rule));
++    fp_wanaddr = popen("sysevent get current_wan_ipaddr","r");
++    if (NULL != fp_wanaddr)
++    {
++        if (NULL != fgets(wan_ip_addr, sizeof(wan_ip_addr), fp_wanaddr))
++        {
++            wan_ip_addr[strlen(wan_ip_addr) - 1] = '\0';
++        }
++        pclose(fp_wanaddr);
++        fp_wanaddr = NULL;
++    }
++    if (0 != strcmp(firewall_rule,"None"))
++    {
++        if (true == is_tx_stat)
++        {
++            snprintf(cmd_firewall, COMMAND_SIZE,"iptables -t mangle -L FORWARD -n -v -x  --line-numbers -w 2");
++            strlcat(cmd_firewall, IPTABLES_AWK_STATS, COMMAND_SIZE);
++            snprintf(tmp_firewall, COMMAND_SIZE, " | grep -w %s| grep -i 0x35000000", ipv4addr);
++            strlcat(cmd_firewall, tmp_firewall, COMMAND_SIZE);
++            ret = getFirewallStats(cmd_firewall, &firewall_tx);
++            if (-1 == ret)
++            {
++                firewall_tx = 0;
++            }
++        }
++        else
++        {
++            snprintf(cmd_firewall, COMMAND_SIZE,"iptables -t mangle -L PREROUTING -n -v -x  --line-numbers -w 2");
++            strlcat(cmd_firewall, IPTABLES_AWK_STATS, COMMAND_SIZE);
++            snprintf(tmp_firewall, COMMAND_SIZE, " | grep -w %s| grep -i 0x35000000", wan_ip_addr);
++            strlcat(cmd_firewall, tmp_firewall, COMMAND_SIZE);
++            ret = getFirewallStats(cmd_firewall, &firewall_rx);
++            if (-1 == ret)
++            {
++                firewall_rx = 0;
++            }
++        }
++    }
+     snprintf(cmd, COMMAND_SIZE,"iptables -t mangle -L TRAFFIC_ACCT -n -v -x  --line-numbers -w 2");
+     strlcat(cmd, IPTABLES_AWK_STATS, COMMAND_SIZE);
+-    snprintf(tmp, COMMAND_SIZE, " | grep -i %s", ipv4addr);
++    snprintf(tmp, COMMAND_SIZE, " | grep -w %s", ipv4addr);
+     strlcat(cmd, tmp, COMMAND_SIZE);
+-
+     fp = popen(cmd,"r");
+     if (NULL == fp)
+     {
+@@ -5482,20 +5609,21 @@ uint64_t getIPv4StatBytes(char *ipv4addr
+             }
+             return 0;
+         }
+-        mark_val = strtoull(mark,&ptr,16);
+         if (false == is_tx_stat)
+         {
+-            if (mark_val%2 == 0)
++            /*receive bytes will be marked with 0x20000*/
++            if (0 == strncmp(mark,"0x20000",7))
+             {
+-                stat_bytes = strtoull(bytes,&ptr,10);
++                stat_bytes = strtoull(bytes,&ptr,10) + firewall_rx;
+                 break;
+             }
+         }
+         else
+         {
+-            if (mark_val%2 != 0)
++            /*transmit bytes will be marked with 0x10000*/
++            if (0 == strncmp(mark,"0x10000",7))
+             {
+-                stat_bytes = strtoull(bytes,&ptr,10);
++                stat_bytes = strtoull(bytes,&ptr,10) + firewall_tx;
+                 break;
+             }
+         }
+@@ -5854,15 +5982,19 @@ uint64_t getIPv6StatBytes(char *mac, boo
+     size_t length = 0;
+     char *line = NULL;
+     char ipv6Addr[BFR_SIZE] = {0};
+-    char cmd[COMMAND_SIZE]= {0};
+-    char tmp[COMMAND_SIZE]={0};
++    char cmd[BUFFER_SIZE]= {0};
++    char tmp[BUFFER_SIZE]={0};
+     char stringline[COMMAND_SIZE]={0};
+     char *ipaddr = NULL, *macaddr = NULL, *ptr;
+     char *ipaddr_temp = NULL, *macaddr_temp = NULL;
+     char *bytes=NULL, *saveptr;
+     FILE *stat_fp = NULL;
+     FILE *cmd_fp = NULL;
+-
++    char firewall_rule[10] = {0};
++    int retval = -1;
++    char cmd_firewall[BUFFER_SIZE]= {0};
++    char tmp_firewall[BUFFER_SIZE]= {0};
++    uint64_t firewall_tx = 0, firewall_rx = 0;
+     if (NULL == mac)
+     {
+         CcspTraceError(("[%s:%d] input param NULL\n",__FUNCTION__,__LINE__));
+@@ -5882,10 +6014,13 @@ uint64_t getIPv6StatBytes(char *mac, boo
+         stat_fp = NULL;
+         return 0;
+     }
+-
++    syscfg_get( NULL, "firewall_rule_type", firewall_rule, sizeof(firewall_rule));
+     while ((nread = getline(&line, &length, stat_fp)) != -1)
+     {
+-        line[strlen(line) - 1] = '\0';
++        if (strlen(line) > 0)
++        {
++            line[strlen(line) - 1] = '\0';
++        }
+         ipv6_stat_bytes = 0;
+         strtok_r(line, " ", &ptr);
+         ipaddr_temp = strtok_r(NULL, " ", &ptr);
+@@ -5913,29 +6048,58 @@ uint64_t getIPv6StatBytes(char *mac, boo
+         }
+         else
+         {
+-            CcspTraceError(("[%s:%d] no matching mac found\n",__FUNCTION__,__LINE__));
+-            break;
++            CcspTraceError(("[%s:%d] no matching mac found, continuing\n",__FUNCTION__,__LINE__));
++            continue;
++        }
++        firewall_tx = 0;
++        firewall_rx = 0;
++        if (0 != strcmp(firewall_rule,"None"))
++        {
++            if (true == is_tx_stat)
++            {
++                snprintf(cmd_firewall, BUFFER_SIZE,"ip6tables -t mangle -L FORWARD -n -v -x  --line-numbers -w 2");
++                strlcat(cmd_firewall, IP6TABLES_AWK_STATS, BUFFER_SIZE);
++                snprintf(tmp_firewall, BUFFER_SIZE, " | grep -w %s |grep -i 0x35000000", ipv6Addr);
++                strlcat(cmd_firewall, tmp_firewall, BUFFER_SIZE);
++                retval = getFirewallStats(cmd_firewall, &firewall_tx);
++                if (-1 == retval)
++                {
++                    firewall_tx = 0;
++                }
++            }
++            else
++            {
++                snprintf(cmd_firewall, BUFFER_SIZE,"ip6tables -t mangle -L PREROUTING -n -v -x  --line-numbers -w 2");
++                strlcat(cmd_firewall, IP6TABLES_AWK_STATS, BUFFER_SIZE);
++                snprintf(tmp_firewall, BUFFER_SIZE, " | grep -w %s |grep -i 0x35000000", ipv6Addr);
++                strlcat(cmd_firewall, tmp_firewall, BUFFER_SIZE);
++                retval = getFirewallStats(cmd_firewall, &firewall_rx);
++                if (-1 == retval)
++                {
++                    firewall_rx = 0;
++                }
++            }
+         }
+-        snprintf(cmd, COMMAND_SIZE,"ip6tables -t mangle -L TRAFFIC_ACCT -n -v -x  --line-numbers -w 2");
+-        strlcat(cmd, IP6TABLES_AWK_STATS, COMMAND_SIZE);
++        snprintf(cmd, BUFFER_SIZE,"ip6tables -t mangle -L TRAFFIC_ACCT -n -v -x  --line-numbers -w 2");
++        strlcat(cmd, IP6TABLES_AWK_STATS, BUFFER_SIZE);
+         if (false == is_tx_stat)
+         {
+-            /*transmit bytes will be marked with 0x02*/
+-            snprintf(tmp, COMMAND_SIZE, " | grep -w %s |grep -i 0x2", ipv6Addr);
++            /*receive bytes will be marked with 0x20000*/
++            snprintf(tmp, BUFFER_SIZE, " | grep -w %s |grep -i 0x20000", ipv6Addr);
+         }
+         else
+         {
+-            /*receive bytes will be marked with 0x01*/
+-            snprintf(tmp, COMMAND_SIZE, " | grep -w %s |grep -i 0x1", ipv6Addr);
++            /*transmit bytes will be marked with 0x10000*/
++            snprintf(tmp, BUFFER_SIZE, " | grep -w %s |grep -i 0x10000", ipv6Addr);
+         }
+-        strlcat(cmd, tmp, COMMAND_SIZE);
++        strlcat(cmd, tmp, BUFFER_SIZE);
+         cmd_fp = popen(cmd,"r");
+         if (cmd_fp == NULL)
+         {
+             CcspTraceError(("[%s:%d] popen failed\n",__FUNCTION__,__LINE__));
+             continue;
+         }
+-        if(NULL != fgets(stringline,sizeof(stringline)-1,cmd_fp))
++        while(NULL != fgets(stringline,sizeof(stringline)-1,cmd_fp))
+         {
+             if (strlen(stringline) > 0)
+             {
+@@ -5952,14 +6116,23 @@ uint64_t getIPv6StatBytes(char *mac, boo
+             bytes = strtok_r(NULL, ",", &saveptr);
+             if (NULL == bytes)
+             {
++                CcspTraceError(("[%s:%d] bytes NULL\n",__FUNCTION__,__LINE__));
+                 pclose(cmd_fp);
+                 cmd_fp = NULL;
+                 continue;
+             }
+-            ipv6_stat_bytes = strtoull(bytes,&ptr,10);
++            ipv6_stat_bytes += strtoull(bytes,&ptr,10);
+         }
+         pclose(cmd_fp);
+         cmd_fp = NULL;
++        if (true == is_tx_stat)
++        {
++            ipv6_stat_bytes += firewall_tx;
++        }
++        else
++        {
++            ipv6_stat_bytes += firewall_rx;
++        }
+         total_stat_bytes += ipv6_stat_bytes;
+     }
+     fclose(stat_fp);

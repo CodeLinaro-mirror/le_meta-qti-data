@@ -58,6 +58,8 @@ SRC_URI:append = " \
     file://00053-qti-utopia-fix-vlan-ifs-leak-ippt.patch \
     file://00054-qti-utopia-fix-brlan0-ipv6-persist-after-IPPT-cellular-teardown.patch \
     file://00055-qti-utopia-dmz-downlink-connmark-fix.patch \
+    file://00056-qti-utopia-packet-stats-mark-fix-and-firewall-stats-aggregation.patch \
+    file://00057-qti-utopia-fix-for-delay-in-firewall-restart.patch \
 "
 do_install:append() {
     install -m 0755 ${UNPACKDIR}/service_sshd_qti.sh \

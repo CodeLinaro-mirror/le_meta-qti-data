@@ -52,6 +52,7 @@ SRC_URI += " \
     file://00038-qti-Wanmanager_cpu_utilization_fix.patch \
     file://00039-qti-wanmanager-ECM-eth-backhaul.patch \
     file://00040-qti-Wanmanager_VLAN_WAN_eth_accept_ra_fix.patch \
+    file://00041-qti-Wanmanager-packet-stats-ipv4-mark-fix-and-firewall-chain-stats.patch \
 "
 
 LDFLAGS_append = " -L${STAGING_LIBDIR} -lglib-2.0 "
