@@ -1,0 +1,42 @@
+This patch file is from Qualcomm Technologies, Inc.
+and is provided under the following license:
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+
+From 552f2cc243b0c64c1f73df5ebb42e0875475fb64 Mon Sep 17 00:00:00 2001
+From: Sagar Kothawar <kothawar@qti.qualcomm.com>
+Date: Fri, 30 Oct 2026 08:42:21 +0000
+Subject: [PATCH] utopia: invoke set_eth_config on lan interface creation
+
+Signed-off-by: Sagar Kothawar <kothawar@qti.qualcomm.com>
+---
+ source/scripts/init/service.d/service_lan.sh | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/source/scripts/init/service.d/service_lan.sh b/source/scripts/init/service.d/service_lan.sh
+index 33ce9f2..3f8c46b 100755
+--- a/source/scripts/init/service.d/service_lan.sh
++++ b/source/scripts/init/service.d/service_lan.sh
+@@ -182,9 +182,6 @@ bringup_ethernet_interfaces() {
+       fi
+       ip link set "$loop" allmulticast on
+ 
+-      if [ -e /etc/data/eth/set_eth_perf ]; then
+-         /bin/bash /etc/data/eth/set_eth_perf $loop
+-      fi
+    done
+ }
+ 
+@@ -673,6 +670,9 @@ lan_create () {
+          fi
+       fi
+       enslave_a_interface "$loop" "$SYSCFG_lan_ifname"
++      if [ -x /etc/data/eth/set_eth_config ]; then
++         /etc/data/eth/set_eth_config $loop
++      fi
+     done
+ 
+     attach_usb_tether_interfaces
+-- 
+2.34.1
+
