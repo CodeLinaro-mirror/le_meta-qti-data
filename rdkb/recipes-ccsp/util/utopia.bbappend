@@ -61,6 +61,7 @@ SRC_URI:append = " \
     file://00056-qti-utopia-packet-stats-mark-fix-and-firewall-stats-aggregation.patch \
     file://00057-qti-utopia-fix-for-delay-in-firewall-restart.patch \
     file://00058-qti-utopia-fix-sysevent-cpu-util.patch \
+    file://00059-qti-utopia-ipv4-only-mode-brlan0-ipv6-fix.patch \
 "
 do_install:append() {
     install -m 0755 ${UNPACKDIR}/service_sshd_qti.sh \

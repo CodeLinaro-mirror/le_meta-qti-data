@@ -1,0 +1,42 @@
+This patch file is from Qualcomm Technologies, Inc.
+and is provided under the following license:
+
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+
+From 51de7b6f801c5b1ba6b68bfe6da89e72dd6e69e9 Mon Sep 17 00:00:00 2001
+From: Amirthavarshini N <amirthav@qti.qualcomm.com>
+Date: Mon, 2 Nov 2026 16:50:12 +0000
+Subject: [PATCH] qti-utopia-ipv4-only-mode-brlan0-ipv6-fix
+
+Signed-off-by: Amirthavarshini N <amirthav@qti.qualcomm.com>
+---
+ source/scripts/init/service.d/service_lan.sh | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/source/scripts/init/service.d/service_lan.sh b/source/scripts/init/service.d/service_lan.sh
+index b8bbd96..bf2a018 100755
+--- a/source/scripts/init/service.d/service_lan.sh
++++ b/source/scripts/init/service.d/service_lan.sh
+@@ -381,6 +381,7 @@ do_start()
+ 
+    SYSEVT_lan_ipaddr_v6=`sysevent get lan_ipaddr_v6`
+    SYSEVT_lan_prefix_v6=`sysevent get lan_prefix_v6`
++   SYSEVT_ipv6_connection_state=`sysevent get ipv6_connection_state`
+ 
+    # bring up the bridge
+    IPPT_Mode=`syscfg get IPPT_Mode`
+@@ -395,8 +396,8 @@ do_start()
+    echo 1 > /proc/sys/net/ipv6/conf/"$SYSCFG_lan_ifname"/autoconf
+    echo 1 > /proc/sys/net/ipv6/conf/"$SYSCFG_lan_ifname"/disable_ipv6
+    echo 0 > /proc/sys/net/ipv6/conf/"$SYSCFG_lan_ifname"/disable_ipv6
+-   # Only add the brlan0 IPv6 global address while WAN is actually started
+-   if [ "$SYSEVENT_wan_status" = "started" ]; then
++   # Only add the brlan0 IPv6 global address while WAN is actually started and ipv6 is up
++   if [ "$SYSEVENT_wan_status" = "started" ] && [ "$SYSEVT_ipv6_connection_state" = "up" ]; then
+        ip -6 addr add "$SYSEVT_lan_ipaddr_v6"/"$SYSEVT_lan_prefix_v6" dev "$SYSCFG_lan_ifname" valid_lft forever preferred_lft forever
+    fi
+    # For USGv2 Only: setup policy routing for packet to LAN interface (from eRouter WAN Interface IP address)
+-- 
+2.34.1
+
