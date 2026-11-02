@@ -31,7 +31,14 @@ Signed-off-by: talekhya <talekhya@qti.qualcomm.com>
 ---
 --- git.orig/source/lm/lm_main.c
 +++ git/source/lm/lm_main.c
-@@ -160,6 +160,7 @@
+@@ -121,5 +121,6 @@
+ #include <sys/types.h>
+ #include <errno.h>
+ #include <mqueue.h>
++#include <arpa/inet.h>
+ 
+ #define EVENT_QUEUE_NAME  "/Event_queue"
+@@ -160,6 +161,7 @@
  #define DNSMASQ_FILE                    "/nvram/dnsmasq.leases"
  #define ACTION_FLAG_ADD                 (1)
  #define ACTION_FLAG_DEL                 (2)
@@ -95,7 +102,7 @@ Signed-off-by: talekhya <talekhya@qti.qualcomm.com>
  static bool isMacAddrAvailable(char *file, char *mac);
  uint64_t getIPv6StatBytes(char *mac, bool is_tx_stat);
  static ANSC_STATUS isIPv4ClientPresent(char *addr, int *found);
-@@ -5469,6 +5512,118 @@
+@@ -5469,6 +5512,135 @@
      return value;
  }
  
@@ -169,12 +176,29 @@ Signed-off-by: talekhya <talekhya@qti.qualcomm.com>
 +        return 0;
 +    }
 +
-+    snprintf(cmd, sizeof(cmd),
-+             "cat %s/stats 2>/dev/null"
-+             " | grep 'client_addr'"
-+             " | sed 's/\\b0*\\([0-9a-fA-F]\\)/\\1/g'"
-+             " | grep -w \"%s\"",
-+             ECM_SYSFS_PATH, ip_addr);
++    /* For IPv6, expand to fully zero-padded form to match the ECM kernel
++     * driver output (e.g. 0000:0000:0000:0101).  inet_ntop compressed form
++     * (e.g. ::101) does not match after sed strips only leading zeros per group. */
++    if (strchr(ip_addr, ':') != NULL) {
++        struct in6_addr bin6;
++        char expanded[48] = {0};
++        if (inet_pton(AF_INET6, ip_addr, &bin6) != 1) {
++            CcspTraceError(("[%s:%d] Invalid IPv6 address: %s\n", __FUNCTION__, __LINE__, ip_addr));
++            return 0;
++        }
++        const uint16_t *w = (const uint16_t *)bin6.s6_addr16;
++        snprintf(expanded, sizeof(expanded),
++                 "%04x:%04x:%04x:%04x:%04x:%04x:%04x:%04x",
++                 ntohs(w[0]), ntohs(w[1]), ntohs(w[2]), ntohs(w[3]),
++                 ntohs(w[4]), ntohs(w[5]), ntohs(w[6]), ntohs(w[7]));
++        snprintf(cmd, sizeof(cmd),
++                 "grep 'client_addr' %s/stats 2>/dev/null | grep -w \"%s\"",
++                 ECM_SYSFS_PATH, expanded);
++    } else {
++        snprintf(cmd, sizeof(cmd),
++                 "grep 'client_addr' %s/stats 2>/dev/null | grep -w \"%s\"",
++                 ECM_SYSFS_PATH, ip_addr);
++    }
 +    fp = popen(cmd, "r");
 +    if (!fp) {
 +        CcspTraceError(("[%s:%d] Failed to query ECM stats for IP %s\n",
