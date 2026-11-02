@@ -1,0 +1,55 @@
+This patch file is from Qualcomm Technologies, Inc.
+and is provided under the following license:
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+
+From c15b1f05cc812a80c37d7ae402f3347ef28da93f Mon Sep 17 00:00:00 2001
+From: Bhargava Prasad <bharpras@qti.qualcomm.com>
+Date: Sat, 31 Oct 2026 10:56:50 +0000
+Subject: [PATCH] Fixes sysevent high cpu utilization issue
+
+Signed-off-by: Bhargava Prasad <bharpras@qti.qualcomm.com>
+---
+ source/sysevent/server/worker_threads.c | 13 ++++++++++---
+ 1 file changed, 10 insertions(+), 3 deletions(-)
+
+Index: git/source/sysevent/server/worker_threads.c
+===================================================================
+--- git.orig/source/sysevent/server/worker_threads.c
++++ git/source/sysevent/server/worker_threads.c
+@@ -86,6 +86,9 @@ Author: mark enright
+ #include <ulog/ulog.h>
+ #include "secure_wrapper.h"
+ 
++#define ACTIVATION_POLL_MIN_NSEC 100000L
++#define ACTIVATION_POLL_MAX_NSEC 20000000L
++
+ static const char *emptystr = "";
+ 
+ /*
+@@ -374,17 +377,22 @@ static int _eval(char *const prog, const
+                   }
+                   int pid_slot = thread_get_id(worker_data_key) - 1;
+                   waiting_pid[pid_slot].pid  = childpid;
+-               waiting_pid[pid_slot].mark = 0;
++                  waiting_pid[pid_slot].mark = 0;
+                   snprintf(waiting_pid[pid_slot].name, sizeof(waiting_pid[pid_slot].name), "%s <%s,%s>", prog, name, value);
+                   int    done = 0;
++                  long poll_nsec = ACTIVATION_POLL_MIN_NSEC;
+                   struct timespec sleep_time;
+                   start = clock();
+                   while (!done) {
+-                     done = kill(childpid, 0);
++                     done = (-1 == kill(childpid, 0) && EPERM != errno);
+                      if (!done) {
+                         sleep_time.tv_sec  = 0;
+-                        sleep_time.tv_nsec = 100000;
++                        sleep_time.tv_nsec = poll_nsec;
+                         nanosleep(&sleep_time, NULL);
++                        poll_nsec *= 2;
++                        if (poll_nsec > ACTIVATION_POLL_MAX_NSEC) {
++                           poll_nsec = ACTIVATION_POLL_MAX_NSEC;
++                        }
+                      }
+                   }
+                   end = clock();
