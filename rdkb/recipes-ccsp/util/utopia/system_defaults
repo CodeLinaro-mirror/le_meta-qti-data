@@ -233,7 +233,7 @@ $lan_ethernet_prev_virtual_ifnums=1
 #    which will be enslaved into the lan bridge (which is known as lan_ifname
 #    as described above)
 #    This setting is not meant for users to manipulate
-$$lan_ethernet_physical_ifnames=eth1
+$$lan_ethernet_physical_ifnames=eth0,eth1
 
 # $lan_vlan_enable - to enable/disable lan vlan
 $lan_vlan_enable=0
