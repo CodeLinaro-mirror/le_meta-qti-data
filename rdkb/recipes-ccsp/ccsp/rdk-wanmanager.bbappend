@@ -55,6 +55,7 @@ SRC_URI += " \
     file://00041-qti-Wanmanager-packet-stats-ipv4-mark-fix-and-firewall-chain-stats.patch \
     file://00042-qti-Wanmanager_cellular_bringup_delay_fix.patch \
     file://00043-qti-Wanmanager_IP.Mode-support-for-Eth-WAN-SLAAC.patch \
+    file://00044-qti-Wanmanager-skip-dibbler-client-when-slaac.patch \
 "
 
 LDFLAGS_append = " -L${STAGING_LIBDIR} -lglib-2.0 "
