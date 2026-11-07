@@ -45,7 +45,7 @@ MAKE_OPTS := \
 	M="$(PKG_BUILD_DIR)" BOARD="$(BOARD)"
 
 define Build/Compile
-  if [ "$(BOARD)" = "echo" ]; then \
+  if [ "$(BOARD)" = "echo" ] || [ "$(BOARD)" = "sdx85" ]; then \
       $(KERNEL_MAKE) -C "$(LINUX_DIR)" $(MAKE_OPTS)  modules; \
   fi
 endef
