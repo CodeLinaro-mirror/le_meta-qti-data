@@ -1,0 +1,78 @@
+This patch file is from Qualcomm Technologies, Inc.
+and is provided under the following license:
+
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+
+From 9d55155bd686278de6a2e5d6a3e1a59350b49583 Mon Sep 17 00:00:00 2001
+From: Amirthavarshini N <amirthav@qti.qualcomm.com>
+Date: Tue, 10 Nov 2026 10:03:45 +0000
+Subject: [PATCH] qti-utopia-pd-brlan0-ipv6-fix
+
+Signed-off-by: Amirthavarshini N <amirthav@qti.qualcomm.com>
+---
+ .../service_routed/service_routed_extn_qti.c   | 18 ++++++++++++++----
+ 1 file changed, 14 insertions(+), 4 deletions(-)
+
+diff --git a/source/service_routed/service_routed_extn_qti.c b/source/service_routed/service_routed_extn_qti.c
+index bf08d2a..e4281ce 100644
+--- a/source/service_routed/service_routed_extn_qti.c
++++ b/source/service_routed/service_routed_extn_qti.c
+@@ -56,6 +56,7 @@ int gen_pd_zebra_conf(FILE *fp, int sefd, token_t setok,
+     char prev_lan_prefixes[64]     = {0};
+     char prev_lan_prefix_update[8] = {0};
+     char prefix[64]                = {0};
++    char ipv6_connection_state[16] = {0};
+     struct in6_addr buffer;
+     unsigned int lan_prefixes_length_value = 0;
+     int NoOfBitsPrefixes, TotalPrefix;
+@@ -72,6 +73,8 @@ int gen_pd_zebra_conf(FILE *fp, int sefd, token_t setok,
+                  lan_prefixes, sizeof(lan_prefixes));
+     sysevent_get(sefd, setok, "lan-prefix-update",
+                  lan_prefix_update, sizeof(lan_prefix_update));
++    sysevent_get(sefd, setok, "ipv6_connection_state",
++                 ipv6_connection_state, sizeof(ipv6_connection_state));
+ 
+     /* syscfg fallback - survives zebra-restart event */
+     if (!strlen(lan_prefixes))
+@@ -157,7 +160,8 @@ int gen_pd_zebra_conf(FILE *fp, int sefd, token_t setok,
+                     else
+ #endif
+                     {
+-                        if (strcmp(wan_st, "stopped") == 0)
++                        //Mark PD prefix as deprecated (0 0) if WAN is stopped or IPv6 is not up
++                        if (strcmp(wan_st, "stopped") == 0 || strcmp(ipv6_connection_state, "up") != 0)
+                         {
+                             fprintf(fp,
+                                 "   ipv6 nd prefix %s/64 0 0\n",
+@@ -183,18 +187,24 @@ int gen_pd_zebra_conf(FILE *fp, int sefd, token_t setok,
+                        prev_lan_prefix_update,
+                        sizeof(prev_lan_prefix_update));
+ 
++            //Remove stale PD address when WAN stopped or IPv6 is not up
+             if ((strcmp(prev_lan_prefixes, lan_prefixes) != 0) ||
+                 (strcmp(prev_lan_prefix_update,
+-                        lan_prefix_update) != 0))
++                        lan_prefix_update) != 0) ||
++                (strcmp(wan_st, "stopped") == 0) ||
++                (strcmp(ipv6_connection_state, "up") != 0))
+             {
+                 v_secure_system(
+                     "ip -6 addr del %s/%d dev brlan0",
+                     prev_lan_prefixes,
+                     atoi(prev_lan_prefix_update));
+             }
+-
+-            v_secure_system("ip -6 addr add %s/%d dev brlan0",
++            //IPv6 PD should not get added unconditionally when the wan or IPv6 is down.
++            if (strcmp(wan_st, "started") == 0 && strcmp(ipv6_connection_state, "up") == 0)
++            {
++                v_secure_system("ip -6 addr add %s/%d dev brlan0",
+                             lan_prefixes, lan_prefixes_length_value);
++            }
+ 
+             /* Save to syscfg for persistence */
+             syscfg_set_commit(NULL, "lan-prefixes", lan_prefixes);
+-- 
+2.34.1
+
