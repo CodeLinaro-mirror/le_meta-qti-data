@@ -68,6 +68,7 @@ SRC_URI:append = " \
     file://00063-qti-utopia-gate-start-usb-restart-on-rndis-presence.patch \
     file://00064-qti-utopia-fix-miniupnpd-conf-path.patch \
     file://00067-qti-utopia-fix-vlan-mac-assignment.patch \
+    file://00068-qti-utopia-icmp-firewall-white-black-list.patch \
 "
 do_install:append() {
     install -m 0755 ${UNPACKDIR}/service_sshd_qti.sh \
