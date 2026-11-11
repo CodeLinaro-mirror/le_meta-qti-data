@@ -39,3 +39,5 @@ RDEPENDS:packagegroup-qti-data:remove:echo = "aquantia tcpdump iproute2 dnsmasq 
 RDEPENDS:packagegroup-qti-data:remove:sa535m = "data-ipa-cfg-mgr mosquitto"
 RDEPENDS:packagegroup-qti-data:append:sa535m = " data-devicetree hostap"
 RDEPENDS:packagegroup-qti-data:append:echo = " ipa-qos-hal"
+# Runtime IP log anonymization level (kernel side)
+RDEPENDS:packagegroup-qti-data:append:anonymize-ip-addr = " qc-anonymize"

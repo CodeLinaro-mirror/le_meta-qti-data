@@ -12,3 +12,11 @@ S = "${UNPACKDIR}/generic-sw-bridge/"
 do_install() {
     module_do_install
 }
+
+# Runtime IP log anonymization (see qc-anonymize), set when
+# ANONYMIZE_IP_ADDR = "1" (meta-qti-bsp echo-base.conf).
+# The gsb Makefile enables FEATURE_ANONYMIZE_IP_ADDR and adds the
+# qc_anonymize Module.symvers to KBUILD_EXTRA_SYMBOLS when
+# QC_ANONYMIZE_INC is set.
+DEPENDS:append:anonymize-ip-addr = " qc-anonymize"
+EXTRA_OEMAKE:append:anonymize-ip-addr = " QC_ANONYMIZE_INC=${RECIPE_SYSROOT}${includedir}/qc-anonymize"
