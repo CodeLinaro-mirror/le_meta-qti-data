@@ -1,0 +1,42 @@
+This patch file is from Qualcomm Technologies, Inc.
+and is provided under the following license:
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+
+From 9b3d15c21d1cc839d5ac574b5437bb1b2c0a04af Mon Sep 17 00:00:00 2001
+From: Sagar Kothawar <kothawar@qti.qualcomm.com>
+Date: Thu, 5 Nov 2026 09:45:16 +0000
+Subject: [PATCH] patch: fix unwanted eth0 interface bringdown
+
+Signed-off-by: Sagar Kothawar <kothawar@qti.qualcomm.com>
+---
+ source/TR-181/board_sbapi/cosa_ethernet_apis.c | 6 ------
+ 1 file changed, 6 deletions(-)
+
+diff --git a/source/TR-181/board_sbapi/cosa_ethernet_apis.c b/source/TR-181/board_sbapi/cosa_ethernet_apis.c
+index ccc71d4..3069420 100755
+--- a/source/TR-181/board_sbapi/cosa_ethernet_apis.c
++++ b/source/TR-181/board_sbapi/cosa_ethernet_apis.c
+@@ -3524,11 +3524,6 @@ CosaDmlEthInit(
+     libnet_status status;
+     #ifdef _PLATFORM_SDX_
+     GWP_GetEthWanInterfaceName((unsigned char*)WAN_IF_NAME_PRIMARY, sizeof(WAN_IF_NAME_PRIMARY));
+-    status=interface_down(WAN_IF_NAME_PRIMARY);
+-    if(status != CNL_STATUS_SUCCESS)
+-    {
+-        CcspTraceInfo(("Failed to down the interface %s\n",WAN_IF_NAME_PRIMARY));
+-    }
+     char wan_phy_ifname[20] = {0};
+     syscfg_get(NULL, "wan_physical_ifname", wan_phy_ifname, sizeof(wan_phy_ifname));
+     if (strncmp(WAN_IF_NAME_PRIMARY, wan_phy_ifname, sizeof(WAN_IF_NAME_PRIMARY)) == 0)
+@@ -3559,7 +3554,6 @@ CosaDmlEthInit(
+     #else
+     	#ifdef _PLATFORM_SDX_
+     	GWP_GetEthWanInterfaceName((unsigned char*)WAN_IF_NAME_PRIMARY, sizeof(WAN_IF_NAME_PRIMARY));
+-    	v_secure_system("ifconfig %s down", WAN_IF_NAME_PRIMARY);
+     	char wan_phy_ifname[20] = {0};
+     	syscfg_get(NULL, "wan_physical_ifname", wan_phy_ifname, sizeof(wan_phy_ifname));
+     	if (strncmp(WAN_IF_NAME_PRIMARY, wan_phy_ifname, sizeof(WAN_IF_NAME_PRIMARY)) == 0)
+-- 
+2.34.1
+
