@@ -3,17 +3,35 @@ and is provided under the following license:
 
 Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
 SPDX-License-Identifier: BSD-3-Clause-Clear
-From ba486cdb478d66a774837a1c15078edfcc99b8c0 Mon Sep 17 00:00:00 2001
+From 7e5e7188907196f8345128cf148bbb00b25b4afc Mon Sep 17 00:00:00 2001
 From: Soji Scaria <sscaria@qti.qualcomm.com>
-Date: Wed, 22 Jul 2026 19:17:00 +0530
-Subject: Support for roaming ON/OFF and RoamingStatus
+Date: Tue, 10 Nov 2026 16:06:52 +0800
+Subject: [PATCH] Support for roaming ON/OFF and RoamingStatus
+
+Add roaming ON/OFF control and roaming status convergence handling in
+CellularManager:
+  - Introduce RoamingEnabled_t state and track it in the policy control
+    structure.
+  - Set modem roaming on init from the RoamingEnabled PSM value and add
+    IsRoamingStatusConverged() to gate the state machine until the modem
+    reaches the target state for the configured roaming value.
+  - Register the Device.Cellular.RoamingEnabled / RoamingStatus DM nodes.
+
+Also skip the roaming convergence/transition waits for loopback profiles
+(APN="loopback"). Loopback data calls are modem-internal and never
+register on a real network, so the roaming gates in
+IsRoamingStatusConverged(), StateRegistered() and StateConnected() do
+not apply. The loopback APN is detected inline with the same strncmp
+rule already used by the existing loopback handling.
+
 Signed-off-by: Soji Scaria <sscaria@qti.qualcomm.com>
+Signed-off-by: Jian Chen <jianche@qti.qualcomm.com>
 ---
- .../cellularmgr_cellular_apis.c               |  52 ++++++
+ .../cellularmgr_cellular_apis.c               |  52 +++++
  .../cellularmgr_cellular_apis.h               |   3 +
- source/CellularManager/cellularmgr_sm.c       | 176 ++++++++++++++++++
+ source/CellularManager/cellularmgr_sm.c       | 185 ++++++++++++++++++
  .../middle_layer_src/cellularmgr_rbus_dml.c   |   3 +
- 4 files changed, 234 insertions(+)
+ 4 files changed, 243 insertions(+)
 
 diff --git a/source/CellularManager/cellularmgr_cellular_apis.c b/source/CellularManager/cellularmgr_cellular_apis.c
 index efb4aec..7154195 100755
@@ -101,7 +119,7 @@ index 2bd6db7..2cf1d64 100755
  #endif
      CHAR                                   X_RDK_Model[20];
 diff --git a/source/CellularManager/cellularmgr_sm.c b/source/CellularManager/cellularmgr_sm.c
-index 9d6bf7b..326e20d 100755
+index 9d6bf7b..5c1e2d1 100755
 --- a/source/CellularManager/cellularmgr_sm.c
 +++ b/source/CellularManager/cellularmgr_sm.c
 @@ -36,11 +36,24 @@
@@ -165,13 +183,14 @@ index 9d6bf7b..326e20d 100755
  
      /* Loopback APN never registers on a real network — bypass SIM/NAS checks entirely
       * and go straight to bearer creation so the SM can proceed to REGISTERED state. */
-@@ -1177,6 +1205,21 @@ static CellularPolicySmState_t StateRegistered( void )
+@@ -1177,6 +1205,22 @@ static CellularPolicySmState_t StateRegistered( void )
      {
          return ( TransitionDeactivated( ) );
      }
 +#if defined (CM_EXTN_SUPPORTED) && defined (CM_PROP_SUPPORTED)
 +    /* On disabling roaming in visitor network, wait until ther modem is offline (ie.. leaves registered state) */
-+    if ( (gpstCellularPolicyCtrl->enRoamingEnabled == ENABLE_TO_DISABLE_TRANSITION))
++    if ( (strncmp(gpstCellularPolicyCtrl->stContextProfile.APN, "loopback", sizeof("loopback") - 1) != 0) &&
++         (gpstCellularPolicyCtrl->enRoamingEnabled == ENABLE_TO_DISABLE_TRANSITION))
 +    {
 +        CellularCurrentPlmnInfoStruct plmn_info;
 +        cellular_hal_get_current_plmn_information(&plmn_info);
@@ -187,13 +206,14 @@ index 9d6bf7b..326e20d 100755
  
      if( !gpstCellularPolicyCtrl->bIsLoopbackMode &&
          ( ( DEVICE_SLOT_STATUS_NOT_READY == gpstCellularPolicyCtrl->enDeviceSlotSelectionStatus ) ||
-@@ -1282,6 +1325,21 @@ static CellularPolicySmState_t StateConnected( void )
+@@ -1282,6 +1326,22 @@ static CellularPolicySmState_t StateConnected( void )
      {        
          return ( TransitionDeactivated( ) );
      }
 +#ifdef CM_EXTN_SUPPORTED
 +    /* On disabling roaming in visitor network, wait until ther modem is offline (ie.. leaves registered state) */
-+    if (gpstCellularPolicyCtrl->enRoamingEnabled == ENABLE_TO_DISABLE_TRANSITION)
++    if ((strncmp(gpstCellularPolicyCtrl->stContextProfile.APN, "loopback", sizeof("loopback") - 1) != 0) &&
++        (gpstCellularPolicyCtrl->enRoamingEnabled == ENABLE_TO_DISABLE_TRANSITION))
 +    {
 +        CellularCurrentPlmnInfoStruct plmn_info;
 +        cellular_hal_get_current_plmn_information(&plmn_info);
@@ -209,7 +229,7 @@ index 9d6bf7b..326e20d 100755
      
      if ( ( FALSE == gpstCellularPolicyCtrl->bRDKEnable ) ||
  #ifdef CM_EXTN_SUPPORTED
-@@ -1368,6 +1426,9 @@ static ANSC_STATUS CellularMgr_ControllerInit( CellularMgrSMInputStruct    *pstI
+@@ -1368,6 +1428,9 @@ static ANSC_STATUS CellularMgr_ControllerInit( CellularMgrSMInputStruct    *pstI
       }
          /* Updating AP table with values from PSM to prevent cellular manager from crashing when setting AP table parameters through dmcli before doing a dm get */
          CellularMgr_extn_GetAccessPoint_for_SM( &(gpstCellularPolicyCtrl->pstDmlCellular->pstAPInfo), (int*)&gpstCellularPolicyCtrl->pstDmlCellular->ulAccessPointNoOfEntries);
@@ -219,7 +239,7 @@ index 9d6bf7b..326e20d 100755
  #endif
          retStatus = ANSC_STATUS_SUCCESS;
      }
-@@ -1576,6 +1637,7 @@ void dump_state_variables()
+@@ -1576,6 +1639,7 @@ void dump_state_variables()
                  \t\t NWIPv6PktServiceStatus  : %d\n \
                  \t\t IPv6NWStartInProgress   : %d\n \
                  \t\t IPv6WaitingForPktStatus : %d\n \
@@ -227,7 +247,7 @@ index 9d6bf7b..326e20d 100755
                  \t\t RDKEnable               : %d\n \
                  \t\t pCmIfData->Enable       : %d\n",gpstCellularPolicyCtrl->enCurrentSMState,\
                                                      gpstCellularPolicyCtrl->enDeviceDetectionStatus, \
-@@ -1593,11 +1655,125 @@ void dump_state_variables()
+@@ -1593,11 +1657,132 @@ void dump_state_variables()
                                                      gpstCellularPolicyCtrl->enNetworkIPv6PacketServiceStatus, \
                                                      gpstCellularPolicyCtrl->bIPv6NetworkStartInProgress, \
                                                      gpstCellularPolicyCtrl->bIPv6WaitingForPacketStatus, \
@@ -295,6 +315,13 @@ index 9d6bf7b..326e20d 100755
 +*/
 +bool IsRoamingStatusConverged()
 +{
++    /* Loopback data calls are modem-internal and never register on a real
++     * network; the roaming convergence gate does not apply. */
++    if ((gpstCellularPolicyCtrl != NULL) &&
++        (strncmp(gpstCellularPolicyCtrl->stContextProfile.APN,
++                 "loopback", sizeof("loopback") - 1) == 0))
++        return TRUE;
++
 +    /* The device is now enabled at CM. Check for roaming state convergence
 +     * Move SM forward only if modem state has moved to target state given the roaming state variable value.
 +     * Enabled at init or transition to enabled -> wait till modem is online.
