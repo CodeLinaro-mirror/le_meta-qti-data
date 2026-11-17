@@ -1,0 +1,104 @@
+This patch file is from Qualcomm Technologies, Inc. and is provided under the following license:
+
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+
+From 5a4e5c3a557c0dd2b6b5c5a8d6446147892051c1 Mon Sep 17 00:00:00 2001
+From: B Saravanan <saravb@qti.qualcomm.com>
+Date: Tue, 17 Nov 2026 11:51:12 +0530
+Subject: [PATCH] reduce idle CPU by removing 1s RBUS polling and webconfig init on SDX
+
+[Description]:
+   On the SDX platform, wanmanager consumed measurable idle CPU even with no WAN configured. Two background mechanisms were responsible: a 1-second RBUS value-change polling thread created for the cellular backhaul IP.Mode parameter, and the WebConfig sub-doc framework threads started at init.
+   This change makes IP.Mode change notification event-driven (push on change instead of polled) and skips WebConfig sub-doc initialization on SDX, where it is not required.
+
+Signed-off-by: Saravanan B <saravb@qti.qualcomm.com>
+---
+ .../wanmgr_dml_iface_v2_apis.c                 | 18 +++++++++++++-----
+ .../wanmgr_rbus_handler_apis.c                 |  1 +
+ .../wanmgr_rbus_handler_apis.h                 | 11 +++++++++++
+ source/WanManager/wanmgr_main.c                |  4 ++--
+ 4 files changed, 27 insertions(+), 7 deletions(-)
+
+diff --git a/source/TR-181/middle_layer_src/wanmgr_dml_iface_v2_apis.c b/source/TR-181/middle_layer_src/wanmgr_dml_iface_v2_apis.c
+index c59c1b6..0235696 100644
+--- a/source/TR-181/middle_layer_src/wanmgr_dml_iface_v2_apis.c
++++ b/source/TR-181/middle_layer_src/wanmgr_dml_iface_v2_apis.c
+@@ -2215,11 +2215,19 @@ BOOL WanIfIpCfg_SetParamUlongValue(ANSC_HANDLE hInsContext, char* ParamName, ULO
+                 if(strstr(p_VirtIf->Name, "qmapmux") != NULL)
+                 {
+                     /* Notify CellularManager via RBUS event that IP.Mode has changed.
+-                     * CellularManager subscribes to WANMGR_CELLULAR_BH_IP_MODE and
+-                     * handles the BH toggle internally — no synchronous cross-process
+-                     * RBUS calls are made from WanManager. */
+-                    UINT uMode = (UINT)uValue;
+-                    WanMgr_Rbus_EventPublishHandler(WANMGR_CELLULAR_BH_IP_MODE, &uMode, RBUS_UINT64);
++                     * CellularManager subscribes to WANMGR_CELLULAR_BH_IP_MODE_EVENT
++                     * (a native rbus event, trailing '!') and handles the BH toggle
++                     * internally. Publishing this named event is pure push on change —
++                     * it avoids the CCSP 1s value-change polling thread that a plain
++                     * DML-parameter subscribe would otherwise start in WanManager. */
++                    /* Publish the mode as a STRING under the "value" property, which is
++                     * the contract CellularMgr_WanMgr_IPMode_EventCallback() expects
++                     * (it reads rbusObject_GetValue(data,"value") and matches the
++                     * "IPv4 Only"/"IPv6 Only"/"Dual Stack"/"No IP" strings). */
++                    const char *modeStr = (uValue == DML_WAN_IP_MODE_IPV4_ONLY)  ? "IPv4 Only"  :
++                                          (uValue == DML_WAN_IP_MODE_IPV6_ONLY)  ? "IPv6 Only"  :
++                                          (uValue == DML_WAN_IP_MODE_DUAL_STACK) ? "Dual Stack" : "No IP";
++                    WanMgr_Rbus_String_EventPublish_OnValueChange(WANMGR_CELLULAR_BH_IP_MODE_EVENT, "", (void *)modeStr);
+                 }
+             }
+             ret = TRUE;
+diff --git a/source/TR-181/middle_layer_src/wanmgr_rbus_handler_apis.c b/source/TR-181/middle_layer_src/wanmgr_rbus_handler_apis.c
+index 6691972..67bfe3f 100644
+--- a/source/TR-181/middle_layer_src/wanmgr_rbus_handler_apis.c
++++ b/source/TR-181/middle_layer_src/wanmgr_rbus_handler_apis.c
+@@ -91,6 +91,7 @@ rbusDataElement_t wanMgrRbusDataElements[] = {
+     {WANMGR_CONFIG_WAN_CURRENTACTIVEDNS,    RBUS_ELEMENT_TYPE_PROPERTY, {WanMgr_Rbus_getHandler, NULL, NULL, NULL, WanMgr_Rbus_SubscribeHandler, NULL}},
+     {WANMGR_EVENT_INITIAL_SCAN_COMPLETED,    RBUS_ELEMENT_TYPE_EVENT, {NULL, NULL, NULL, NULL, WanMgr_Rbus_SubscribeHandler, NULL}},
+     {WANMGR_EVENT_WAN_INTERFACEIPSTATUS,    RBUS_ELEMENT_TYPE_EVENT, {NULL, NULL, NULL, NULL, WanMgr_Rbus_SubscribeHandler, NULL}},
++    {WANMGR_CELLULAR_BH_IP_MODE_EVENT,    RBUS_ELEMENT_TYPE_EVENT, {NULL, NULL, NULL, NULL, WanMgr_Rbus_SubscribeHandler, NULL}},
+ };
+ 
+ rbusDataElement_t wanMgrIfacePublishElements[] = {
+diff --git a/source/TR-181/middle_layer_src/wanmgr_rbus_handler_apis.h b/source/TR-181/middle_layer_src/wanmgr_rbus_handler_apis.h
+index 63d751a..3ea0c8f 100644
+--- a/source/TR-181/middle_layer_src/wanmgr_rbus_handler_apis.h
++++ b/source/TR-181/middle_layer_src/wanmgr_rbus_handler_apis.h
+@@ -53,6 +53,17 @@
+ /* Fixed DM path for cellular BH IP.Mode — used when publishing RBUS event
+  * on IP.Mode change so that CellularManager can subscribe to this path. */
+ #define WANMGR_CELLULAR_BH_IP_MODE  "Device.X_RDK_WanManager.Interface.2.VirtualInterface.1.IP.Mode"
++/* Dedicated RBUS *event* name for cellular BH IP.Mode change notification.
++ * IMPORTANT: this MUST be a flat name directly under Device.X_RDK_WanManager
++ * (a sibling of InterfaceIpStatus/InitialScanComplete) and must NOT reuse the
++ * Interface.{i}... instance path. A concrete "Interface.2..." element would
++ * create a static node that collides with the dynamic Interface.{i} table
++ * registered in wanMgrIfacePublishElements[], failing WanMgr_Rbus_Init.
++ * The trailing '!' marks it as a native rbus event (not a CCSP DML parameter),
++ * so a subscribe is routed to WanMgr_Rbus_SubscribeHandler (autoPublish=false)
++ * and is NOT picked up by the CCSP value-change poller (ccsp_rbus_value_change.c,
++ * 1s sleep). Delivery is pure push: published only when IP.Mode actually changes. */
++#define WANMGR_CELLULAR_BH_IP_MODE_EVENT  "Device.X_RDK_WanManager.IPModeChange!"
+ #define WANMGR_INFACE_IPv4_ADDRESS                    "Device.X_RDK_WanManager.Interface.{i}.VirtualInterface.{i}.IP.IPv4Address"
+ #define WANMGR_INFACE_IPv6_ADDRESS                    "Device.X_RDK_WanManager.Interface.{i}.VirtualInterface.{i}.IP.IPv6Address"
+ #define WANMGR_INFACE_IPv6_PREFIX                     "Device.X_RDK_WanManager.Interface.{i}.VirtualInterface.{i}.IP.IPv6Prefix"
+diff --git a/source/WanManager/wanmgr_main.c b/source/WanManager/wanmgr_main.c
+index 87c9fbe..5053d94 100644
+--- a/source/WanManager/wanmgr_main.c
++++ b/source/WanManager/wanmgr_main.c
+@@ -380,9 +380,9 @@ int main(int argc, char* argv[])
+     WanMgr_Core_Init();
+ 
+     waitUntilSystemReady();
+-
++#ifndef _PLATFORM_SDX_
+     WanMgrDmlWanWebConfigInit();
+-    
++#endif
+     if ( bRunAsDaemon )
+     {
+         //MAIN THREAD
+-- 
+2.34.1
+
