@@ -12,6 +12,7 @@ User=powermgr
 Group=powermgr
 Restart=always
 SupplementaryGroups=diag plugdev wakelock input system
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_SYSLOG CAP_AUDIT_CONTROL
 RemainAfterExit=yes
 ExecStart=/usr/bin/thermal-eth-netlink
 
