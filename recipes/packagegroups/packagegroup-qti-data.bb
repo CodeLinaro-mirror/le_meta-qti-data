@@ -41,3 +41,4 @@ RDEPENDS:packagegroup-qti-data:append:sa535m = " data-devicetree hostap"
 RDEPENDS:packagegroup-qti-data:append:echo = " ipa-qos-hal"
 # Runtime IP log anonymization level (kernel side)
 RDEPENDS:packagegroup-qti-data:append:anonymize-ip-addr = " qc-anonymize"
+RDEPENDS:packagegroup-qti-data:append:sa535m = " ipa-qos-hal"
