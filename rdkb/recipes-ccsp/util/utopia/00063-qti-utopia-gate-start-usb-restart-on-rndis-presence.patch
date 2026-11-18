@@ -1,0 +1,59 @@
+This patch file is from Qualcomm Technologies, Inc.
+and is provided under the following license:
+
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+
+From d6c0d0580bd11f73ae04c11e7dcc2cfb6620f7a4  Tue 11 Nov 2026 00:00:00 +0000
+From: Guru Siva Karthik Mekala <gurusiva@qti.qualcomm.com>
+Date: Tue, 11 Nov 2026 00:00:00 +0000
+Subject: [PATCH] utopia: gate start_usb restart on active rndis0 presence
+
+Signed-off-by: Guru Siva Karthik Mekala <gurusiva@qti.qualcomm.com>
+---
+ source/service_routed/service_routed_extn_qti.c | 24 ++++++++++++++++++++-----
+ 1 file changed, 19 insertions(+), 5 deletions(-)
+
+diff --git a/source/service_routed/service_routed_extn_qti.c b/source/service_routed/service_routed_extn_qti.c
+--- a/source/service_routed/service_routed_extn_qti.c
++++ b/source/service_routed/service_routed_extn_qti.c
+@@ -6,6 +6,7 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
++#include <unistd.h>
+ #include <netinet/in.h>
+ #include <arpa/inet.h>
+ #include "service_routed_extn_qti.h"
+@@ -205,11 +206,24 @@ int gen_pd_zebra_conf(FILE *fp, int sefd, token_t setok,
+             syscfg_set_commit(NULL, "prev-wan6-prefixlen",
+                               lan_prefix_update);
+
+-            v_secure_system("ethtool -r eth0");
+-            v_secure_system("ethtool -r eth1");
+-            v_secure_system(
+-                "nohup /sbin/start_usb restart "
+-                "</dev/null >/dev/null 2>&1");
++            /* Nudge each downstream interface to pick up the new
++             * prefix only when the interface is actually present.
++             * Bounce USB tether netdevs individually instead of
++             * restarting the whole USB composition, so DIAG / ADB /
++             * MODEM functions on the same composition are not
++             * toggled. */
++            if (access("/sys/class/net/brlan0/brif/eth0", F_OK) == 0)
++                v_secure_system("ethtool -r eth0");
++            if (access("/sys/class/net/brlan0/brif/eth1", F_OK) == 0)
++                v_secure_system("ethtool -r eth1");
++            if (access("/sys/class/net/rndis0", F_OK) == 0) {
++                v_secure_system("ip link set rndis0 down");
++                v_secure_system("ip link set rndis0 up");
++            }
++            if (access("/sys/class/net/ecm0", F_OK) == 0) {
++                v_secure_system("ip link set ecm0 down");
++                v_secure_system("ip link set ecm0 up");
++            }
+         }
+         else if (lan_prefixes_length_value == MAX_LAN_PREFIX_LEN)
+         {
+--
+2.17.1
