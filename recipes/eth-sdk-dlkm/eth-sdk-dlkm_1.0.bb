@@ -111,7 +111,7 @@ do_install() {
 	# Install eth-qos CLI tool
 	install -d ${D}${sbindir}
 	install -m 0755 ${ETH_CLI_DIR}/eth-qos ${D}${sbindir}/eth-qos
-	install -m 0755 ${ETH_CLI_DIR}/eth-cfg ${D}${sbindir}/eth-cfg
+	install -m 0755 ${ETH_CLI_DIR}/eth-ctl ${D}${sbindir}/eth-ctl
 
 	install -d ${D}${sysconfdir}/data/eth
 	install -m 0755 ${ETH_CLI_DIR}/set_eth_config ${D}${sysconfdir}/data/eth/set_eth_config
@@ -148,7 +148,7 @@ FILES:${PN} += "${systemd_unitdir}/system/*.service"
 #file created by 'inherit module' bbclass
 FILES:${PN} += "${sysconfdir}/modules-load.d"
 FILES:${PN} += "${sbindir}/eth-qos"
-FILES:${PN} += "${sbindir}/eth-cfg"
+FILES:${PN} += "${sbindir}/eth-ctl"
 FILES:${PN} += "${sysconfdir}/data/eth/set_eth_config"
 
 do_remove[noexec] = "1"
