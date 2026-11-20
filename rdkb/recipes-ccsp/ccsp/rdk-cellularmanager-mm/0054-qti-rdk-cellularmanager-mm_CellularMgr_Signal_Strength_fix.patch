@@ -1,0 +1,33 @@
+This patch file is from Qualcomm Technologies, Inc.
+and is provided under the following license:
+
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+From 80e51a1ad59ac9247a93b6a43ee5801874de58d0 Mon Sep 17 00:00:00 2001
+From: Ananyasreya P P <ananyasr@qti.qualcomm.com>
+Date: Tue, 10 Nov 2026 06:56:14 +0000
+Subject: Modification to use the improved signal information retrieval implementation.
+Signed-off-by: Ananyasreya P P <ananyasr@qti.qualcomm.com>
+---
+ source/CellularManager/cellularmgr_cellular_apis.c | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/source/CellularManager/cellularmgr_cellular_apis.c b/source/CellularManager/cellularmgr_cellular_apis.c
+index 6d92f31..988d311 100755
+--- a/source/CellularManager/cellularmgr_cellular_apis.c
++++ b/source/CellularManager/cellularmgr_cellular_apis.c
+@@ -1257,7 +1257,11 @@ int CellularMgr_RadioSignalGetSignalInfo( CELLULAR_INTERFACE_SERVING_INFO *pstSe
+ {
+     CellularSignalInfoStruct stSignalInfo = { 0 };
+ 
++#ifdef CM_EXTN_SUPPORTED
++    if( RETURN_OK == cellular_hal_extn_get_signal_info( &stSignalInfo ) )
++#else
+     if( RETURN_OK == cellular_hal_get_signal_info( &stSignalInfo ) )
++#endif
+     {
+         pstServingInfo->Rssi   = stSignalInfo.RSSI;
+         pstServingInfo->Snr    = stSignalInfo.SNR;
+-- 
+2.34.1
+
