@@ -10,7 +10,7 @@ DEPENDS = "conntrack-tools iptables net-tools util-linux libmnl libnetfilter-con
 LIC_FILES_CHKSUM = "file://${COREBASE}/meta/files/common-licenses/BSD;md5=3775480a712fc46a69647678acb234cb"
 
 # Package Revision (update whenever recipe is changed) 
-PR = "r9"
+PR = "r10"
 
 SRC_URI = "\
     https://codeaurora.org/mirrored_source/quic/le/miniupnpd-2.2.0-RC1.tar.gz \
