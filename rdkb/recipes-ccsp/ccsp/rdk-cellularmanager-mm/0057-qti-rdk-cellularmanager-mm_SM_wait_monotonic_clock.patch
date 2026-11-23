@@ -1,0 +1,73 @@
+This patch file is from Qualcomm Technologies, Inc.
+and is provided under the following license:
+
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+From f086a7e9f9f8796d3fac6a5f229515e134b94b60 Mon Sep 17 00:00:00 2001
+From: Adnan Mohamed Rias <adnanmoh@qti.qualcomm.com>
+Date: Tue, 24 Nov 2026 06:41:27 +0000
+Subject: Use CLOCK_MONOTONIC for the SM wait and the MM enable timer
+Signed-off-by: Adnan Mohamed Rias <adnanmoh@qti.qualcomm.com>
+---
+ source/CellularManager/cellular_hal_mm_apis.c |  2 +-
+ source/CellularManager/cellularmgr_sm.c       | 10 +++++++---
+ 2 files changed, 8 insertions(+), 4 deletions(-)
+
+diff --git a/source/CellularManager/cellular_hal_mm_apis.c b/source/CellularManager/cellular_hal_mm_apis.c
+index f749e37..08f2fc9 100755
+--- a/source/CellularManager/cellular_hal_mm_apis.c
++++ b/source/CellularManager/cellular_hal_mm_apis.c
+@@ -1042,7 +1042,7 @@ INT cellular_hal_mm_enable_modem (CHAR *index, BOOLEAN enable, cellular_device_s
+                     if(currentPowerState != MM_MODEM_POWER_STATE_FTM)
+                     {
+ #ifdef CM_PROP_SUPPORTED
+-                        clock_gettime(CLOCK_REALTIME, &mmEnabledTime);
++                        clock_gettime(CLOCK_MONOTONIC, &mmEnabledTime);
+ #endif
+                         mm_modem_enable(ctx->modem, NULL, NULL, NULL);
+                         CELLULAR_HAL_DBG_PRINT ("%s - Enabled Modem\n" ,__FUNCTION__);
+diff --git a/source/CellularManager/cellularmgr_sm.c b/source/CellularManager/cellularmgr_sm.c
+index 2cb3bdd..1ff69cd 100755
+--- a/source/CellularManager/cellularmgr_sm.c
++++ b/source/CellularManager/cellularmgr_sm.c
+@@ -17,6 +17,9 @@
+  * limitations under the License.
+ */
+ 
++#ifndef _GNU_SOURCE
++#define _GNU_SOURCE
++#endif
+ #include <sysevent/sysevent.h>
+ #include <syscfg/syscfg.h>
+ #include "cellular_hal.h"
+@@ -1535,7 +1538,7 @@ static CellularPolicySmState_t StateDeregistered( void )
+ #if defined (CM_EXTN_SUPPORTED) && defined (CM_PROP_SUPPORTED)
+         //Workaround recovery mechanism of CM when MM dosen't indicate state changed event to CM
+         struct timespec currentTime;
+-        clock_gettime(CLOCK_REALTIME, &currentTime);
++        clock_gettime(CLOCK_MONOTONIC, &currentTime);
+         long diff_ms = (currentTime.tv_sec - mmEnabledTime.tv_sec) * 1000 + (currentTime.tv_nsec - mmEnabledTime.tv_nsec) / 1000000;
+         if((diff_ms >= 1500) && (sc_flag == 0))
+         {
+@@ -1916,7 +1919,8 @@ static void* CellularMgr_StateMachine_Thread( void *arg )
+     {
+         /* Wait up to 500 milli seconds */
+ #ifdef CM_EXTN_SUPPORTED
+-        clock_gettime(CLOCK_REALTIME, &tv);
++        /* Use monotonic time so that system time changes do not affect the 500 ms wait */
++        clock_gettime(CLOCK_MONOTONIC, &tv);
+         tv.tv_nsec +=  1000*LOOP_TIMEOUT;
+         tv.tv_sec += tv.tv_nsec / 1000000000;
+         tv.tv_nsec %= 1000000000;
+@@ -1927,7 +1931,7 @@ static void* CellularMgr_StateMachine_Thread( void *arg )
+             elapsedNanosec = 0;
+         }
+         //Wait upto 500 ms for any MM signalling
+-        sem_timedwait(&mm_sm_sync_sem, &tv);
++        sem_clockwait(&mm_sm_sync_sem, CLOCK_MONOTONIC, &tv);
+ #else
+         tv.tv_sec = 0;
+         tv.tv_usec = LOOP_TIMEOUT;
+-- 
+2.34.1
+
