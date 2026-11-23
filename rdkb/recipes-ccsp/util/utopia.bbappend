@@ -66,6 +66,7 @@ SRC_URI:append = " \
     file://00061-qti-utopia-skip-dibbler-client-when-slaac.patch \
     file://00062-qti-utopia-pd-brlan0-ipv6-fix.patch \
     file://00063-qti-utopia-gate-start-usb-restart-on-rndis-presence.patch \
+    file://00064-qti-utopia-fix-miniupnpd-conf-path.patch \
 "
 do_install:append() {
     install -m 0755 ${UNPACKDIR}/service_sshd_qti.sh \

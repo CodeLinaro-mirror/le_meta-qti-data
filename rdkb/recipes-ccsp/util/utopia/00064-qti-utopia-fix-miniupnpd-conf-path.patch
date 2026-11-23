@@ -1,0 +1,35 @@
+This patch file is from Qualcomm Technologies, Inc.
+and is provided under the following license:
+
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+
+From ea422c563d7d28d229499b9ca30dc925462dc131 Mon Sep 17 00:00:00 2001
+From: Nishana Biddanda Belliappa <nbiddand@qti.qualcomm.com>
+Date: Tue, 17 Nov 2026 11:46:27 +0000
+Subject: [PATCH] Fix miniupnpd startup failure after config path change
+
+Signed-off-by: Nishana Biddanda Belliappa <nbiddand@qti.qualcomm.com>
+---
+ source/scripts/init/service.d/service_igd.sh | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/source/scripts/init/service.d/service_igd.sh b/source/scripts/init/service.d/service_igd.sh
+index 6cd5339..3aed02e 100755
+--- a/source/scripts/init/service.d/service_igd.sh
++++ b/source/scripts/init/service.d/service_igd.sh
+@@ -154,9 +154,9 @@ service_start() {
+ #    # start IGD daemon
+     if [ "1" = "$SYSCFG_upnp_igd_enabled" -a x`sysevent get ${SERVICE_NAME}-status` = x"stopped" ] ; then
+         ulog ${SERVICE_NAME} status "starting ${SERVICE_NAME} service" 
+-        if [ -x "/usr/sbin/miniupnpd" ] && [ -f "/etc/data/miniupnpd/miniupnpd.conf" ]; then
++        if [ -x "/usr/sbin/miniupnpd" ] && [ -f "/etc/miniupnpd/miniupnpd.conf" ]; then
+             ulog ${SERVICE_NAME} status "starting miniupnpd"
+-            /usr/sbin/miniupnpd -f /etc/data/miniupnpd/miniupnpd.conf
++            /usr/sbin/miniupnpd -f /etc/miniupnpd/miniupnpd.conf
+             if [ $? -ne 0 ]; then
+                 ulog ${SERVICE_NAME} status "miniupnpd failed to start"
+                 sysevent set ${SERVICE_NAME}-errinfo "miniupnpd start failed"
+-- 
+2.34.1
+
