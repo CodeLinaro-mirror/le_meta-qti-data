@@ -1,0 +1,32 @@
+This patch file is from Qualcomm Technologies, Inc.
+and is provided under the following license:
+
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+
+From f6759f3d3fe9176a179b0232ea2cb05f413e199f Mon Sep 17 00:00:00 2001
+From: Amirthavarshini N <amirthav@qti.qualcomm.com>
+Date: Mon, 23 Nov 2026 10:49:05 +0000
+Subject: [PATCH] rbus-disable-journal-log-capture-for-echo-boxtype
+
+Signed-off-by: Amirthavarshini N <amirthav@qti.qualcomm.com>
+---
+ conf/rbus_log_capture.sh | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/conf/rbus_log_capture.sh b/conf/rbus_log_capture.sh
+index f77548d..b6c1363 100644
+--- a/conf/rbus_log_capture.sh
++++ b/conf/rbus_log_capture.sh
+@@ -1,3 +1,8 @@
++source /etc/device.properties
++if [ "$BOX_TYPE" = "echo" ]; then
++    exit 0
++fi
++
+ RBUS_LOG_FILE="/rdklogs/logs/rtrouted.log"
+ LAST_RBUS_LOG_TIME="/tmp/lastrtroutedlogtime"
+ 
+-- 
+2.34.1
+
