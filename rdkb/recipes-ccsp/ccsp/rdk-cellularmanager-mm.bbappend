@@ -59,6 +59,7 @@ SRC_URI += " \
     file://0052-qti-rdk-cellularmanager-mm_Fix_for_X_RDK_RadioEnvConditions.patch \
     file://0053-qti-rdk-cellularmanager-mm_revert_profile_status_on_create_failure.patch \
     file://0054-qti-rdk-cellularmanager-mm_CellularMgr_Signal_Strength_fix.patch \
+    file://0055-qti-rdk-cellularmanager-mm_reorder_Context_Init.patch \
 "
 DEPENDS += " modemmanager libbsd libqmi "
 DEPENDS += " ${@bb.utils.contains('DISTRO_FEATURES', 'cellular_libqmi_support', ' libqrtr-glib', '', d)}"
