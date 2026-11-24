@@ -1,0 +1,44 @@
+This patch file is from Qualcomm Technologies, Inc.
+are provided under the following license:
+
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+
+From 73df7ac5c69017349c98effa1cf79bc91dc6a6d3 Mon Sep 17 00:00:00 2001
+From: SANKETH GOPAL <sankgopa@qti.qualcomm.com>
+Date: Tue, 24 Nov 2026 04:53:27 +0000
+Subject: [PATCH] Memory leak fix in DHCP manager
+
+Signed-off-by: Sanketh Gopal <sankgopa@qti.qualcomm.com>
+---
+ source/TR-181/board_sbapi/cosa_dhcpv4_apis.c | 1 +
+ source/TR-181/board_sbapi/cosa_dhcpv6_apis.c | 1 +
+ 2 files changed, 2 insertions(+)
+
+diff --git a/source/TR-181/board_sbapi/cosa_dhcpv4_apis.c b/source/TR-181/board_sbapi/cosa_dhcpv4_apis.c
+index ef06441..6ab74d6 100644
+--- a/source/TR-181/board_sbapi/cosa_dhcpv4_apis.c
++++ b/source/TR-181/board_sbapi/cosa_dhcpv4_apis.c
+@@ -1012,6 +1012,7 @@ CosaDmlDhcpcGetNumberOfEntries
+     else
+     {
+         g_Dhcp4ClientNum = atoi(param_value);
++        ((CCSP_MESSAGE_BUS_INFO *)bus_handle)->freefunc(param_value);
+         g_Dhcp4ClientNumInitialized = TRUE;
+         return g_Dhcp4ClientNum;
+     }
+diff --git a/source/TR-181/board_sbapi/cosa_dhcpv6_apis.c b/source/TR-181/board_sbapi/cosa_dhcpv6_apis.c
+index e99c7a9..4e5e7a5 100644
+--- a/source/TR-181/board_sbapi/cosa_dhcpv6_apis.c
++++ b/source/TR-181/board_sbapi/cosa_dhcpv6_apis.c
+@@ -1774,6 +1774,7 @@ CosaDmlDhcpv6cGetNumberOfEntries
+     else
+     {
+         g_Dhcp6ClientNum = atoi(param_value);
++        ((CCSP_MESSAGE_BUS_INFO *)bus_handle)->freefunc(param_value);
+         g_Dhcp6ClientNumInitialized = TRUE;
+         return g_Dhcp6ClientNum;
+     }
+-- 
+2.34.1
+
