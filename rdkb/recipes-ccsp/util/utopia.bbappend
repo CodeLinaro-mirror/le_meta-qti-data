@@ -68,6 +68,7 @@ SRC_URI:append = " \
     file://00063-qti-utopia-gate-start-usb-restart-on-rndis-presence.patch \
     file://00064-qti-utopia-fix-miniupnpd-conf-path.patch \
     file://00065-qti-utopia-fix-for-ongoing-udp-traffic-not-reaching-network-after-ssr.patch \
+    file://00066-qti-utopia-packet-stats-reset-race-fix.patch \
     file://00067-qti-utopia-fix-vlan-mac-assignment.patch \
 "
 do_install:append() {
