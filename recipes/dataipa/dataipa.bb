@@ -37,6 +37,17 @@ RPROVIDES:${PN} += "kernel-module-ipa-stats-${KERNEL_VERSION}"
 EXTRA_OEMAKE += "DATAIPADRVTOP=${DATAIPADRVTOP}"
 EXTRA_OEMAKE += "KERNEL_SRC=${STAGING_KERNEL_DIR}"
 
+# Runtime IP log anonymization (see qc-anonymize), set when
+# ANONYMIZE_IP_ADDR = "1" (meta-qti-bsp echo-base.conf).
+# The ipam and ipa_stats Kbuild files enable FEATURE_ANONYMIZE_IP_ADDR
+# when QC_ANONYMIZE_INC is set; do_compile adds the qc_anonymize
+# Module.symvers to KBUILD_EXTRA_SYMBOLS.
+QC_ANONYMIZE_SYMVERS = ""
+QC_ANONYMIZE_SYMVERS:anonymize-ip-addr = "${RECIPE_SYSROOT}${includedir}/qc-anonymize/Module.symvers"
+DEPENDS:append:anonymize-ip-addr = " qc-anonymize"
+RDEPENDS:${PN}:append:anonymize-ip-addr = " qc-anonymize"
+EXTRA_OEMAKE:append:anonymize-ip-addr = " QC_ANONYMIZE_INC=${RECIPE_SYSROOT}${includedir}/qc-anonymize"
+
 IPA_PLATFORM = "${@'rdkb' if d.getVar('BASEMACHINE') == 'echo' else ''}"
 
 #TARGET_VARIANT= "${@bb.utils.contains('KERNEL_VARIANT', 'perf_', 'perf_defconfig', 'debug_defconfig', d)}"
@@ -50,11 +61,11 @@ do_compile() {
 	# exported by ipa_stats.ko (not yet built), so suppress modpost symbol errors —
 	# these symbols are resolved at runtime when ipa_stats.ko loads before ipam.ko.
 	oe_runmake -C ${STAGING_KERNEL_DIR} M=${S} \
-		KBUILD_MODPOST_WARN=1 modules
+		KBUILD_MODPOST_WARN=1 KBUILD_EXTRA_SYMBOLS="${QC_ANONYMIZE_SYMVERS}" modules
 	# Build ipa_stats.ko with ipam's Module.symvers so it can import ipam symbols
 	# (ipa_be_query_tuple_stats, etc.)
 	oe_runmake -C ${STAGING_KERNEL_DIR} M=${S}/stats_mgr \
-		KBUILD_EXTRA_SYMBOLS=${S}/Module.symvers modules
+		KBUILD_EXTRA_SYMBOLS="${S}/Module.symvers ${QC_ANONYMIZE_SYMVERS}" modules
 }
 do_install() {
    install -d ${D}/usr/lib/modules/${KERNEL_VERSION}/extra
