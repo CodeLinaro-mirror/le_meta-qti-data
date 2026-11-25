@@ -7,7 +7,6 @@ SRCREV = "1655d58b8778d387097683ec7e3ddd120ccd0a6c"
 
 SRC_URI  =  "git://github.com/TC956X/TC9564_Firmware;branch=industrial_limited_tested;protocol=https"
 
-S = "${WORKDIR}/git"
 PACKAGE_ARCH = "${MACHINE_ARCH}"
 
 # Place firmware binary in the package.
@@ -22,4 +21,3 @@ do_install() {
     install -m 0644 ${S}/Bin/TC956X_Firmware_PCIeBridge.bin -D ${QPS615_BIN_FIRMWARE_PATH}
     install -m 0644 ${S}/Bin/LICENSE ${QPS615_BIN_FIRMWARE_PATH}
 }
-
