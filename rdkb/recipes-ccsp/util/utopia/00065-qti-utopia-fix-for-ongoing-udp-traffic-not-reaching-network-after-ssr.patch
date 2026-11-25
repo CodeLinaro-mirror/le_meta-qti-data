@@ -1,0 +1,69 @@
+This patch file is from Qualcomm Technologies, Inc.
+and is provided under the following license:
+
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+
+From e827428530fe67136e9c8d9a0744232673d25608 Mon Sep 17 00:00:00 2001
+From: Alan Wong <alanwong@qti.qualcomm.com>
+Date: Wed, 25 Nov 2026 12:11:21 -0800
+Subject: [PATCH] Fix for ongoing UDP traffic not reaching network after SSR
+
+Flush conntrack entries on firewall start when WAN is up and
+remoteproc0 recovery is enabled.
+
+Ported from meta-qti-rdkb CL 5248938 (utopia 00047), original
+author Jaitry Kundu.
+
+Signed-off-by: Alan Wong <alanwong@qti.qualcomm.com>
+---
+ source/firewall/firewall.c | 19 ++++++++++++++++++-
+ 1 file changed, 18 insertions(+), 1 deletion(-)
+
+diff --git a/source/firewall/firewall.c b/source/firewall/firewall.c
+index 51a1420..f4af75e 100644
+--- a/source/firewall/firewall.c
++++ b/source/firewall/firewall.c
+@@ -511,6 +511,7 @@ char *sysevent_name = "firewall";
+ 
+ #define IP_SIZE 20
+ #define BUFFER_SIZE 256
++#define CMD_SIZE 50
+ #define DMZ_ENABLE '1'
+ int firewall_lib_init(void *bus_handle, int sysevent_fd, token_t sysevent_token);
+ #if defined(CONFIG_KERNEL_NETFILTER_XT_TARGET_CT)
+@@ -15666,6 +15667,9 @@ static int service_start ()
+    char *filename2 = "/tmp/.ipt_v6";
+    BOOL needs_flush = FALSE;
+    char temp[20];
++   FILE *recover_fp = NULL;
++   char buf[CMD_SIZE];
++   char line[BUFFER_SIZE];
+    //int res_rfcfile = -1, res_rfclock = -1;
+    char str = '\0';
+    char *keyVal = NULL;
+@@ -15676,7 +15680,20 @@ static int service_start ()
+    /* If firewall is starting for the first time, we need to flush connection tracking */
+    temp[0] = '\0';
+    sysevent_get(sysevent_fd, sysevent_token, "firewall-status", temp, sizeof(temp));
+-   if ('\0' == temp[0] || 0 == strcmp(temp, "stopped")) {
++   memset(buf,0,sizeof(buf));
++   memset(line,0,sizeof(line));
++   snprintf(buf,sizeof(buf)-1, "cat /sys/class/remoteproc/remoteproc0/recovery");
++   recover_fp = popen(buf,"r");
++   if (NULL != recover_fp)
++   {
++        if((fgets(line,sizeof(line)-1,recover_fp) != NULL) && (strlen(line) > 0))
++        {
++            line[strlen(line) - 1] = '\0';
++        }
++        pclose(recover_fp);
++   }
++
++   if ('\0' == temp[0] || 0 == strcmp(temp, "stopped") || ('0' != line[0] && 0 == strcmp(line,"enabled") && 1 == isWanReady)) {
+       needs_flush = TRUE;
+    }
+ 
+-- 
+2.38.0
+
