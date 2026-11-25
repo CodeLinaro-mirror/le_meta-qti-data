@@ -71,6 +71,7 @@ SRC_URI:append = " \
     file://00066-qti-utopia-packet-stats-reset-race-fix.patch \
     file://00067-qti-utopia-fix-vlan-mac-assignment.patch \
     file://00068-qti-utopia-icmp-firewall-white-black-list.patch \
+    file://00069-qti-utopia-increased-syscfg-db-memory-size.patch \
 "
 do_install:append() {
     install -m 0755 ${UNPACKDIR}/service_sshd_qti.sh \
