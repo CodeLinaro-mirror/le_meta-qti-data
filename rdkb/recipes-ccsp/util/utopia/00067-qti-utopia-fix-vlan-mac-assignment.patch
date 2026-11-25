@@ -1,0 +1,103 @@
+This patch file is from Qualcomm Technologies, Inc.
+and is provided under the following license:
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+
+From 830b5d5126bb310da3b845756d97d7330883dd0a Mon Sep 17 00:00:00 2001
+From: Bhargava Prasad <bharpras@qti.qualcomm.com>
+Date: Mon, 23 Nov 2026 06:06:26 +0000
+Subject: [PATCH] Modified vlan mac assignment logic to reduce time complexity and prevent DM time out. Also enabled creation of vlan interface with vlan id 1 by changing reserve vlan id from '1' to '0'
+
+Signed-off-by: Bhargava Prasad <bharpras@qti.qualcomm.com>
+---
+ .../init/service.d/service_lan_extn_qti.sh    | 23 +++++++++++++++----
+ 1 file changed, 18 insertions(+), 5 deletions(-)
+
+Index: git/source/scripts/init/service.d/service_lan_extn_qti.sh
+===================================================================
+--- git.orig/source/scripts/init/service.d/service_lan_extn_qti.sh
++++ git/source/scripts/init/service.d/service_lan_extn_qti.sh
+@@ -2,6 +2,18 @@
+ # Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+ # SPDX-License-Identifier: BSD-3-Clause-Clear
+ 
++qti_derive_vlan_mac () {
++     # $1 = parent mac, $2 = vlan id
++     case "$2" in ''|*[!0-9]*) return 1 ;; esac
++     [ "$2" -ge 1 ] && [ "$2" -le 4094 ] || return 1
++     IFS=: read O1 O2 O3 O4 O5 O6 <<EOF
++$1
++EOF
++     [ -n "$O6" ] || return 1
++     printf '%02X:%02X:%02X:%02X:%02X:%02X\n' \
++        $(( 0x$O1 | 2 )) $(( 0x$O2 )) $(( 0x$O3 )) $(( 0x$O6 )) $(( $2 >> 8 )) $(( $2 & 255 ))
++}
++
+ qti_vconfig_set()
+ {
+    if [ -n "$SYSCFG_lan_ethernet_virtual_ifnums" ] ; then
+@@ -12,7 +24,7 @@ qti_vconfig_set()
+    for loop in $SYSCFG_lan_ethernet_virtual_ifnums
+    do
+       echo "[utopia] [interface] loop: $loop" > /dev/console
+-      if [ "1" != "$loop" ] ; then
++      if [ "0" != "$loop" ] ; then
+          vconfig set_name_type DEV_PLUS_VID_NO_PAD
+ 
+          vconfig add "$1" "$loop"
+@@ -30,14 +42,17 @@ qti_vconfig_set()
+          # so we need to do it
+          # if the vlan mac has already been specified
+          # then we will use that value, otherwise
+-         # our approach is to consider vlan1 the normal mac
+-         # and to increment each subsequent vlan mac by 1
++         # our approach is to consider parent physical interface mac
++         # and to derive a vlan mac for the vlan interface based on vlan id
+          ip link set "$1"".""$loop" up
+-         INCR_AMOUNT=`expr "$loop" - 1`
+-         OUR_MAC=`get_mac "$1"".""$loop"`
+-         REPLACEMENT=`incr_mac "$OUR_MAC" "$INCR_AMOUNT"`
+-         ip link set "$1"".""$loop" addr "$REPLACEMENT"
+-         echo "[utopia] [interface] Changing hw address to $REPLACEMENT" > /dev/console
++         PARENT_MAC=`get_mac "$1"`
++         NEW_MAC=`qti_derive_vlan_mac "$PARENT_MAC" "$loop"`
++         if [ -n "$NEW_MAC" ] && [ "$PARENT_MAC" != "00:00:00:00:00:00" ]; then
++            ip link set dev "$1"".""$loop" address "$NEW_MAC"
++            echo "[utopia] [interface] Changing hw address of $1.$loop to $NEW_MAC" > /dev/console
++         else
++           echo "[utopia] [interface] Skipping hw address change for $1.$loop (parent mac '$PARENT_MAC', derived mac '$NEW_MAC')" > /dev/console
++         fi
+          ifconfig "$1"".""$loop" $base_ip
+          ip link set dev "$1"".""$loop" master brlan0
+          brctl delif brlan0 "$1" 2>/dev/null
+@@ -54,7 +69,7 @@ qti_unconfig_vlan_set()
+    # To bring down VLAN interfaces by checking syscfg lan_ethernet_prev_virtual_ifnums
+    for loop in $SYSCFG_lan_ethernet_prev_virtual_ifnums
+    do
+-      if [ "1" != "$loop" ] ; then
++      if [ "0" != "$loop" ] ; then
+          ip link set "$1"".""$loop" down
+          vconfig rem "$1"".""$loop"
+       fi
+@@ -62,7 +77,7 @@ qti_unconfig_vlan_set()
+    # To bring down VLAN interfaces by checking syscfg lan_ethernet_virtual_ifnums
+    for loop in $SYSCFG_lan_ethernet_virtual_ifnums
+    do
+-      if [ "1" != "$loop" ] ; then
++      if [ "0" != "$loop" ] ; then
+          ip link set "$1"".""$loop" down
+          vconfig rem "$1"".""$loop"
+       fi
+@@ -96,9 +111,9 @@ qti_interface_teardown()
+          ip link set $loop down
+       done
+       val=`syscfg get lan_ethernet_virtual_ifnums`
+-      if [ "1" != "$SYSCFG_lan_vlan_enable" ] && [ "1" != val ]; then
+-          syscfg set lan_ethernet_prev_virtual_ifnums 1
+-          syscfg set lan_ethernet_virtual_ifnums 1
++      if [ "1" != "$SYSCFG_lan_vlan_enable" ] && [ "0" != "$val" ]; then
++          syscfg set lan_ethernet_prev_virtual_ifnums 0
++          syscfg set lan_ethernet_virtual_ifnums 0
+           syscfg commit
+       fi
+ }
