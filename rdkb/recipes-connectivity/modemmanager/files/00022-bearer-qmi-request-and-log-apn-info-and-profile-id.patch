@@ -1,4 +1,4 @@
-From 84b28555be6be7c012d37f13672abd48746a660e Mon Sep 17 00:00:00 2001
+From 1b1feb8852db2af9320c88e0a1f695f410cb900b Mon Sep 17 00:00:00 2001
 From: Yinxin Sun <yinxsun@qti.qualcomm.com>
 Date: Tue, 25 Aug 2026 19:59:33 +0800
 Subject: [PATCH] bearer-qmi: expose APN name, type mask and resolved APN name
@@ -22,7 +22,7 @@ Signed-off-by: Yinxin Sun <yinxsun@qti.qualcomm.com>
  .../org.freedesktop.ModemManager1.Bearer.xml  | 34 ++++++++++
  src/mm-base-bearer.c                          | 65 ++++++++++++++++++-
  src/mm-base-bearer.h                          | 10 +++
- src/mm-bearer-qmi.c                           | 64 ++++++++++++++++++++-
+ src/mm-bearer-qmi.c                           | 64 +++++++++++++++++-
  4 files changed, 170 insertions(+), 3 deletions(-)
 
 diff --git a/introspection/org.freedesktop.ModemManager1.Bearer.xml b/introspection/org.freedesktop.ModemManager1.Bearer.xml
@@ -71,10 +71,10 @@ index 512e4003..6573c623 100644
          Properties:
  
 diff --git a/src/mm-base-bearer.c b/src/mm-base-bearer.c
-index c6b57da1..3dde072b 100644
+index c6901f2c..2a5e3b33 100644
 --- a/src/mm-base-bearer.c
 +++ b/src/mm-base-bearer.c
-@@ -555,6 +555,9 @@ bearer_reset_interface_status (MMBaseBearer *self)
+@@ -556,6 +556,9 @@ bearer_reset_interface_status (MMBaseBearer *self)
      mm_gdbus_bearer_set_ip6_config (
          MM_GDBUS_BEARER (self),
          mm_bearer_ip_config_get_dictionary (NULL));
@@ -84,7 +84,7 @@ index c6b57da1..3dde072b 100644
  }
  
  static void
-@@ -611,7 +614,10 @@ bearer_update_status_connected (MMBaseBearer     *self,
+@@ -612,7 +615,10 @@ bearer_update_status_connected (MMBaseBearer     *self,
                                  MMBearerIpConfig *ipv4_config,
                                  MMBearerIpConfig *ipv6_config,
                                  guint64           uplink_speed,
@@ -96,7 +96,7 @@ index c6b57da1..3dde072b 100644
  {
      mm_gdbus_bearer_set_profile_id (MM_GDBUS_BEARER (self), profile_id);
      mm_gdbus_bearer_set_multiplexed (MM_GDBUS_BEARER (self), multiplexed);
-@@ -624,6 +630,9 @@ bearer_update_status_connected (MMBaseBearer     *self,
+@@ -625,6 +631,9 @@ bearer_update_status_connected (MMBaseBearer     *self,
      mm_gdbus_bearer_set_ip6_config (
          MM_GDBUS_BEARER (self),
          mm_bearer_ip_config_get_dictionary (ipv6_config));
@@ -106,7 +106,7 @@ index c6b57da1..3dde072b 100644
  
      /* If PPP is involved in the requested IP config, we must ignore
       * all disconnection reports found via CGACT? polling or CGEV URCs.
-@@ -942,7 +951,10 @@ connect_succeeded (MMBaseBearer *self,
+@@ -954,7 +963,10 @@ connect_succeeded (MMBaseBearer *self,
          mm_bearer_connect_result_peek_ipv4_config (result),
          mm_bearer_connect_result_peek_ipv6_config (result),
          mm_bearer_connect_result_get_uplink_speed (result),
@@ -118,7 +118,7 @@ index c6b57da1..3dde072b 100644
  
      g_clear_object (&self->priv->connect_cancellable);
  
-@@ -1915,6 +1927,9 @@ mm_base_bearer_init (MMBaseBearer *self)
+@@ -1927,6 +1939,9 @@ mm_base_bearer_init (MMBaseBearer *self)
                                       mm_bearer_ip_config_get_dictionary (NULL));
      mm_gdbus_bearer_set_ip6_config  (MM_GDBUS_BEARER (self),
                                       mm_bearer_ip_config_get_dictionary (NULL));
@@ -128,7 +128,7 @@ index c6b57da1..3dde072b 100644
      bearer_update_interface_stats (self);
  }
  
-@@ -2026,6 +2041,9 @@ struct _MMBearerConnectResult {
+@@ -2038,6 +2053,9 @@ struct _MMBearerConnectResult {
      gint              profile_id;
      guint64           uplink_speed;
      guint64           downlink_speed;
@@ -138,7 +138,7 @@ index c6b57da1..3dde072b 100644
  };
  
  MMBearerConnectResult *
-@@ -2045,6 +2063,8 @@ mm_bearer_connect_result_unref (MMBearerConnectResult *result)
+@@ -2057,6 +2075,8 @@ mm_bearer_connect_result_unref (MMBearerConnectResult *result)
              g_object_unref (result->ipv6_config);
          if (result->data)
              g_object_unref (result->data);
@@ -147,7 +147,7 @@ index c6b57da1..3dde072b 100644
          g_slice_free (MMBearerConnectResult, result);
      }
  }
-@@ -2119,6 +2139,47 @@ mm_bearer_connect_result_get_downlink_speed (MMBearerConnectResult *result)
+@@ -2131,6 +2151,47 @@ mm_bearer_connect_result_get_downlink_speed (MMBearerConnectResult *result)
      return result->downlink_speed;
  }
  
@@ -217,13 +217,13 @@ index 96cb52b9..eb8806f9 100644
  
  /* Default timeout values to be used in the steps of a connection or
 diff --git a/src/mm-bearer-qmi.c b/src/mm-bearer-qmi.c
-index f43f8cc2..236d1edc 100644
+index 5f9c2496..07c1e19c 100644
 --- a/src/mm-bearer-qmi.c
 +++ b/src/mm-bearer-qmi.c
-@@ -550,6 +550,10 @@ typedef struct {
+@@ -544,6 +544,10 @@ typedef struct {
+     GError           *error_ipv6;
+     guint             extended_ipv4_config_change_id;
      guint             extended_ipv6_config_change_id;
-     /* [LOOPBACK HOOK] TRUE when bearer APN == "loopback" */
-     gboolean          loopback_mode;
 +    /* modem-reported APN info from GetCurrentSettings */
 +    gchar            *apn_name;
 +    guint64           apn_type_mask;
@@ -231,7 +231,7 @@ index f43f8cc2..236d1edc 100644
  } ConnectContext;
  
  /* When using the WDS service, we may not only want to have explicit different
-@@ -739,6 +743,8 @@ connect_context_free (ConnectContext *ctx)
+@@ -733,6 +737,8 @@ connect_context_free (ConnectContext *ctx)
      g_free (ctx->apn);
      g_free (ctx->user);
      g_free (ctx->password);
@@ -240,7 +240,7 @@ index f43f8cc2..236d1edc 100644
  
      if (ctx->client_ipv4) {
          if (ctx->packet_service_status_ipv4_indication_id) {
-@@ -1117,6 +1123,52 @@ get_current_settings_ready (QmiClientWds *client,
+@@ -1111,6 +1117,52 @@ get_current_settings_ready (QmiClientWds *client,
          }
  
          process_operator_reserved_pco (self, output);
@@ -293,7 +293,7 @@ index f43f8cc2..236d1edc 100644
      }
  
      if (output)
-@@ -1144,7 +1196,11 @@ get_current_settings (GTask *task, QmiClientWds *client)
+@@ -1138,7 +1190,11 @@ get_current_settings (GTask *task, QmiClientWds *client)
                  QMI_WDS_REQUESTED_SETTINGS_MTU |
                  QMI_WDS_REQUESTED_SETTINGS_DOMAIN_NAME_LIST |
                  QMI_WDS_REQUESTED_SETTINGS_IP_FAMILY |
@@ -306,7 +306,7 @@ index f43f8cc2..236d1edc 100644
  
      input = qmi_message_wds_get_current_settings_input_new ();
      qmi_message_wds_get_current_settings_input_set_requested_settings (input, requested, NULL);
-@@ -2840,6 +2896,12 @@ connect_context_step (GTask *task)
+@@ -2859,6 +2915,12 @@ connect_context_step (GTask *task)
  
          if (ctx->profile_id != MM_3GPP_PROFILE_ID_UNKNOWN)
              mm_bearer_connect_result_set_profile_id (connect_result, ctx->profile_id);
@@ -321,3 +321,4 @@ index f43f8cc2..236d1edc 100644
          return;
 -- 
 2.34.1
+

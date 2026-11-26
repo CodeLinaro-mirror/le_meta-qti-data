@@ -3,11 +3,11 @@ and is provided under the following license:
 
 Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
 SPDX-License-Identifier: BSD-3-Clause-Clear
-From bcecd36d7dbf8ed44d4105f66b029db2927454a3 Mon Sep 17 00:00:00 2001
+From 502ed9a5b8fb762e476f92306a4af2ce8368d3ff Mon Sep 17 00:00:00 2001
 From: Adnan Mohamed Rias <adnanmoh@qti.qualcomm.com>
 Date: Fri, 21 Aug 2026 05:00:19 +0000
-Subject: Preserve IP continuity after CM crash
-Signed-off-by: Adnan Mohamed Rias <adnanmoh@qti.qualcomm.com>
+Subject: [PATCH] Preserve IP continuity after CM crash
+
 ---
  source/CellularManager/cellular_hal.h         |  40 +-
  source/CellularManager/cellular_hal_mm_apis.c | 246 +++++++--
@@ -91,7 +91,7 @@ index 209ab8a..073ef84 100755
 +/** @} */  //END OF GROUP CELLULAR_HAL_APIS
  #endif //_CELLULAR_HAL_H_
 diff --git a/source/CellularManager/cellular_hal_mm_apis.c b/source/CellularManager/cellular_hal_mm_apis.c
-index 8781f5e..efb90fc 100755
+index 00bd977..4b2babf 100755
 --- a/source/CellularManager/cellular_hal_mm_apis.c
 +++ b/source/CellularManager/cellular_hal_mm_apis.c
 @@ -166,9 +166,14 @@ lookfor_modem (MMManager   *manager,
@@ -366,7 +366,7 @@ index 8781f5e..efb90fc 100755
  
              if( mmState == MODEM_STATE_UNKNOWN )
                  mmState = modemState;
-@@ -2844,3 +2938,67 @@ void cellular_hal_unwatch_modem_interface(void)
+@@ -2856,3 +2950,67 @@ void cellular_hal_unwatch_modem_interface(void)
      }
  }
  
@@ -601,7 +601,7 @@ index cab8692..f6f8265 100755
  
      cmd_dispatch('e');
 diff --git a/source/CellularManager/cellularmgr_sm.c b/source/CellularManager/cellularmgr_sm.c
-index 403608a..f573d4d 100755
+index 802ce32..6e1dc80 100755
 --- a/source/CellularManager/cellularmgr_sm.c
 +++ b/source/CellularManager/cellularmgr_sm.c
 @@ -95,9 +95,18 @@ extern int sc_flag;
@@ -631,8 +631,8 @@ index 403608a..f573d4d 100755
 +    CellularRecoveryInfoStruct                stRecoverySMState;
  #endif //CM_EXTN_SUPPORTED
      PCELLULAR_INTERFACE_INFO                  pCmIfData;
-     PCELLULAR_DML_INFO                        pstDmlCellular;
-@@ -169,6 +179,8 @@ sem_t apn_ctx_sem; // This is a protection semaphore for APN context update
+     PCELLULAR_DML_INFO                        pstDmlCellular; 
+@@ -168,6 +178,8 @@ sem_t apn_ctx_sem; // This is a protection semaphore for APN context update
  sem_t state_chg_sem; // This is a protection semaphore for state change
  sem_t mm_sm_sync_sem;// This is for async signalling of CM state machine
  
@@ -641,7 +641,7 @@ index 403608a..f573d4d 100755
  static CellularPolicySmState_t CellularMgr_getPolicyStructureRecoveryState(void);
  static void CellularMgr_setPolicyStructureRecoveryState(CellularPolicySmState_t enRecoveryTargetState);
  #endif //CM_EXTN_SUPPORTED
-@@ -347,6 +359,7 @@ int CellularMgrIPReadyCBForSM( CellularIPStruct *pstIPStruct, CellularDeviceIPRe
+@@ -334,6 +346,7 @@ int CellularMgrIPReadyCBForSM( CellularIPStruct *pstIPStruct, CellularDeviceIPRe
      char str_value[32];
      char dns_buf[256] = {0};
      char *pIpSource = NULL;
@@ -649,7 +649,7 @@ index 403608a..f573d4d 100755
      if( NULL == pstIPStruct )
      {
          CcspTraceInfo(("%s - IP Information not available\n", __FUNCTION__));
-@@ -386,8 +399,12 @@ int CellularMgrIPReadyCBForSM( CellularIPStruct *pstIPStruct, CellularDeviceIPRe
+@@ -373,8 +386,12 @@ int CellularMgrIPReadyCBForSM( CellularIPStruct *pstIPStruct, CellularDeviceIPRe
             memcpy(&gpstCellularPolicyCtrl->stIPv4Info, pstIPStruct, sizeof(CellularIPStruct));
          }
  
@@ -663,7 +663,7 @@ index 403608a..f573d4d 100755
          {
              sysevent_set(sysevent_fd, sysevent_token,SYSEVENT_CM_WAN_V4_SUBNET, pstIPStruct->SubnetMask, 0);
              sysevent_set(sysevent_fd, sysevent_token,SYSEVENT_CM_WAN_V4_GWADDR, pstIPStruct->DefaultGateWay, 0);
-@@ -398,8 +415,7 @@ int CellularMgrIPReadyCBForSM( CellularIPStruct *pstIPStruct, CellularDeviceIPRe
+@@ -385,8 +402,7 @@ int CellularMgrIPReadyCBForSM( CellularIPStruct *pstIPStruct, CellularDeviceIPRe
              snprintf(str_value, sizeof(str_value), "%d", pstIPStruct->MTUSize);
              sysevent_set(sysevent_fd, sysevent_token,SYSEVENT_CM_WAN_V4_MTU,str_value, 0);
              sysevent_set(sysevent_fd, sysevent_token,SYSEVENT_CM_WAN_V4_IPADDR, pstIPStruct->IPAddress, 0);
@@ -673,7 +673,7 @@ index 403608a..f573d4d 100755
      }
      else
      {
-@@ -415,8 +431,12 @@ int CellularMgrIPReadyCBForSM( CellularIPStruct *pstIPStruct, CellularDeviceIPRe
+@@ -402,8 +418,12 @@ int CellularMgrIPReadyCBForSM( CellularIPStruct *pstIPStruct, CellularDeviceIPRe
             memcpy(&gpstCellularPolicyCtrl->stIPv6Info, pstIPStruct, sizeof(CellularIPStruct));
          }
  
@@ -687,7 +687,7 @@ index 403608a..f573d4d 100755
          {
              sysevent_set(sysevent_fd, sysevent_token,SYSEVENT_CM_WAN_V6_IFNAME, pstIPStruct->WANIFName, 0);
              sysevent_set(sysevent_fd, sysevent_token,SYSEVENT_CM_WAN_V6_GWADDR, pstIPStruct->DefaultGateWay, 0);
-@@ -475,6 +495,15 @@ int CellularMgrIPReadyCBForSM( CellularIPStruct *pstIPStruct, CellularDeviceIPRe
+@@ -462,6 +482,15 @@ int CellularMgrIPReadyCBForSM( CellularIPStruct *pstIPStruct, CellularDeviceIPRe
          return RETURN_ERROR;
      }
  
@@ -703,9 +703,9 @@ index 403608a..f573d4d 100755
  #ifdef CM_EXTN_SUPPORTED
      if ( CellularMgrUpdatePhyStatus (gpstCellularPolicyCtrl->acWANIfName, DEVICE_OPEN_STATUS_READY) != RETURN_OK )
  #else
-@@ -721,6 +750,15 @@ static CellularPolicySmState_t TransitionDown( void )
+@@ -707,6 +736,15 @@ static CellularPolicySmState_t TransitionDown( void )
+     gpstCellularPolicyCtrl->enNetworkIPv4PacketServiceStatus   = DEVICE_NETWORK_STATUS_DISCONNECTED;
      gpstCellularPolicyCtrl->enNetworkIPv6PacketServiceStatus   = DEVICE_NETWORK_STATUS_DISCONNECTED;
-     gpstCellularPolicyCtrl->bIsLoopbackMode                    = FALSE;
  
 +#if defined (IP_CONTINUITY_ENABLED) && defined (CM_EXTN_SUPPORTED)
 +    /*Prevent transition of link/physical status to 'down' state during recovery
@@ -719,7 +719,7 @@ index 403608a..f573d4d 100755
      //PhyStatus should be down
      CcspTraceInfo(("%s - Updating physical status to DOWN for this '%s' interface\n", __FUNCTION__, gpstCellularPolicyCtrl->acWANIfName));
  #ifndef CM_EXTN_SUPPORTED
-@@ -748,28 +786,37 @@ static CellularPolicySmState_t TransitionDown( void )
+@@ -734,28 +772,37 @@ static CellularPolicySmState_t TransitionDown( void )
  static CellularPolicySmState_t TransitionDeactivated( void )
  {
      CellularDeviceContextCBStruct stDeviceCtxCB = {0};
@@ -772,7 +772,7 @@ index 403608a..f573d4d 100755
      gpstCellularPolicyCtrl->enDeviceOpenStatus = DEVICE_OPEN_STATUS_INPROGRESS;
  
      //Request Device Open
-@@ -783,17 +830,30 @@ static CellularPolicySmState_t TransitionDeactivated( void )
+@@ -769,17 +816,30 @@ static CellularPolicySmState_t TransitionDeactivated( void )
  static CellularPolicySmState_t TransitionDeregistered( void )
  {
  #ifndef HYBRID_SUPPORT
@@ -810,7 +810,7 @@ index 403608a..f573d4d 100755
      gpstCellularPolicyCtrl->enDeviceSlotSelectionStatus = DEVICE_SLOT_STATUS_SELECTING;
      gpstCellularPolicyCtrl->enDeviceNASRegisterStatus   = DEVICE_NAS_STATUS_NOT_REGISTERED;
      gpstCellularPolicyCtrl->enRegisteredService         = CELLULAR_MODEM_REGISTERED_SERVICE_NONE;
-@@ -801,6 +861,18 @@ static CellularPolicySmState_t TransitionDeregistered( void )
+@@ -787,6 +847,18 @@ static CellularPolicySmState_t TransitionDeregistered( void )
      //Request Device Slot Selection
      cellular_hal_select_device_slot( CellularMgrDeviceSlotStatusCBForSM );
  
@@ -829,7 +829,7 @@ index 403608a..f573d4d 100755
      return CELLULAR_STATE_DEREGISTERED;
  }
  
-@@ -835,7 +907,17 @@ static CellularPolicySmState_t TransitionRegistered( void )
+@@ -821,7 +893,17 @@ static CellularPolicySmState_t TransitionRegistered( void )
  
      //Request Device Profile Create
  #ifdef CM_EXTN_SUPPORTED
@@ -848,7 +848,7 @@ index 403608a..f573d4d 100755
      {
         CcspTraceInfo(("%s %d PROFILE CREATE FAILED!!\n", __FUNCTION__, __LINE__));/*Revert the Profile selection status - either APN is not valid or current APN is not yet set*/
      }
-@@ -850,6 +932,43 @@ static CellularPolicySmState_t TransitionRegistered( void )
+@@ -836,6 +918,43 @@ static CellularPolicySmState_t TransitionRegistered( void )
  static CellularPolicySmState_t TransitionRegisteredStartNetwork( void )
  {
      CellularNetworkCBStruct stNetworkCB = {0};
@@ -892,7 +892,7 @@ index 403608a..f573d4d 100755
  #ifndef HYBRID_SUPPORT
      //LinkStatus should be Up
      CcspTraceInfo(("%s - Updating link status to UP for this '%s' interface \n", __FUNCTION__, gpstCellularPolicyCtrl->acWANIfName));
-@@ -1072,6 +1191,16 @@ void CellularMgrSMCheckAndSetWWANConnectionStatus( CellularPolicySmState_t smSta
+@@ -1058,6 +1177,16 @@ void CellularMgrSMCheckAndSetWWANConnectionStatus( CellularPolicySmState_t smSta
          break;
      }
  
@@ -909,7 +909,7 @@ index 403608a..f573d4d 100755
  #ifdef RBUS_BUILD_FLAG_ENABLE
      CellularMgr_RBUS_Events_PublishInterfaceStatus(PrevStatus,gpstCellularPolicyCtrl->pCmIfData->Status);
      CellularMgr_RBUS_Events_PublishPhyConnectionStatus(bPreviousPhyConnectedStatus,gpstCellularPolicyCtrl->pCmIfData->X_RDK_PhyConnectedStatus);
-@@ -1156,9 +1285,25 @@ static CellularPolicySmState_t StateDown( void )
+@@ -1142,9 +1271,25 @@ static CellularPolicySmState_t StateDown( void )
          mmTimerStatus = FALSE;
          CcspTraceInfo(("%s - %d one-shot timer has been killed\n", __FUNCTION__,__LINE__));
  
@@ -938,7 +938,7 @@ index 403608a..f573d4d 100755
  #ifdef CM_PROP_SUPPORTED
          /* Set datausage refresh timer once modem is discovered */
          if(RETURN_OK != CellularMgr_extn_InitDataUsageRefreshTimeFromPSM())
-@@ -1328,8 +1473,27 @@ static CellularPolicySmState_t StateDeregistered( void )
+@@ -1296,8 +1441,27 @@ static CellularPolicySmState_t StateDeregistered( void )
          ( gpstCellularPolicyCtrl->pCmIfData->Enable == TRUE ) &&
          ( DEVICE_NAS_STATUS_NOT_REGISTERED == gpstCellularPolicyCtrl->enDeviceNASRegisterStatus ) )
      {
@@ -967,7 +967,7 @@ index 403608a..f573d4d 100755
      }
  
      if( DEVICE_NAS_STATUS_REGISTERED == gpstCellularPolicyCtrl->enDeviceNASRegisterStatus )
-@@ -1600,6 +1764,17 @@ static ANSC_STATUS CellularMgr_ControllerInit( CellularMgrSMInputStruct    *pstI
+@@ -1558,6 +1722,17 @@ static ANSC_STATUS CellularMgr_ControllerInit( CellularMgrSMInputStruct    *pstI
          }
          /* Updating AP table with values from PSM to prevent cellular manager from crashing when setting AP table parameters through dmcli before doing a dm get */
          CellularMgr_extn_GetAccessPoint_for_SM( &(gpstCellularPolicyCtrl->pstDmlCellular->pstAPInfo), (int*)&gpstCellularPolicyCtrl->pstDmlCellular->ulAccessPointNoOfEntries);
@@ -985,7 +985,7 @@ index 403608a..f573d4d 100755
  #ifdef CM_PROP_SUPPORTED
          set_sm_roaming_init_value(gpstCellularPolicyCtrl->pstDmlCellular->RoamingEnabled);
  #endif //CM_PROP_SUPPORTED
-@@ -1708,6 +1883,11 @@ static void* CellularMgr_StateMachine_Thread( void *arg )
+@@ -1666,6 +1841,11 @@ static void* CellularMgr_StateMachine_Thread( void *arg )
                      CcspTraceInfo(("%s: Prefix Delegation not enabled \n", __FUNCTION__));
                  }
              }
@@ -997,7 +997,7 @@ index 403608a..f573d4d 100755
  #endif // CM_EXTN_SUPPORTED && CM_PROP_SUPPORTED
  
  #ifdef CM_EXTN_SUPPORTED
-@@ -1760,6 +1940,19 @@ static void* CellularMgr_StateMachine_Thread( void *arg )
+@@ -1718,6 +1898,19 @@ static void* CellularMgr_StateMachine_Thread( void *arg )
          }
  
  #ifdef CM_EXTN_SUPPORTED
@@ -1017,7 +1017,7 @@ index 403608a..f573d4d 100755
          if (gpstCellularPolicyCtrl != NULL)
          {
              if (state_chg_flag == 1)
-@@ -1777,6 +1970,11 @@ static void* CellularMgr_StateMachine_Thread( void *arg )
+@@ -1735,6 +1928,11 @@ static void* CellularMgr_StateMachine_Thread( void *arg )
      if(gpstCellularPolicyCtrl)
      {
  #ifdef CM_EXTN_SUPPORTED
@@ -1029,7 +1029,7 @@ index 403608a..f573d4d 100755
          CellularMgr_extn_DataQuotaMetaInfoManageMutexInitDeInit(FALSE);
  #endif
          free( gpstCellularPolicyCtrl );
-@@ -2021,6 +2219,16 @@ static void modem_discovery_timeout_handler(int signum)
+@@ -1979,6 +2177,16 @@ static void modem_discovery_timeout_handler(int signum)
      }
  }
  
@@ -1046,7 +1046,7 @@ index 403608a..f573d4d 100755
  static bool is_modem_restart_required()
  {
      int currentModemState = MODEM_STATE_UNKNOWN;
-@@ -2069,6 +2277,224 @@ static bool is_modem_restart_required()
+@@ -2027,6 +2235,224 @@ static bool is_modem_restart_required()
  end:
      return res;
  }
