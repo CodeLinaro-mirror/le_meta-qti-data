@@ -51,6 +51,7 @@ SRC_URI += " \
               file://00040-qti-ccsp-p-and-m-EthWan_up_fix.patch \
               file://00041-qti-ccsp-p-and-m_fix-orphan-vlan-creation.patch \
               file://00042-qti-ccsp-p-and-m-fix-vlan-assignment-and-deassignment.patch \
+              file://00043-qti-ccsp-p-and-m_icmp_firewall_white_black_list.patch \
 "
 SECURITY_CFLAGS_remove += " -Werror=format-security -Werror=format "
 SECURITY_CFLAGS_append += " -Wno-error=format-security -Wno-error=format "

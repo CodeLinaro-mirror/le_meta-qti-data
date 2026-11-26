@@ -1,0 +1,154 @@
+This patch file is from Qualcomm Technologies, Inc.
+and is provided under the following license:
+
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+
+From 2d0de9c5d3f63a3b9c5c91b0dcc35d67b1be1799 Mon Sep 17 00:00:00 2001
+From: Nishana Biddanda Belliappa <nbiddand@qti.qualcomm.com>
+Date: Thu, 26 Nov 2026 10:02:43 +0000
+Subject: [PATCH] Add ICMP protocol support to firewall whitelist/blacklist datamodel
+
+Signed-off-by: Nishana Biddanda Belliappa <nbiddand@qti.qualcomm.com>
+
+---
+ config-arm/TR181-USGv2.XML                    |  2 +-
+ .../middle_layer_src/cosa_firewall_dml.c      | 87 ++++++++++++++++---
+ 2 files changed, 77 insertions(+), 12 deletions(-)
+
+diff --git a/config-arm/TR181-USGv2.XML b/config-arm/TR181-USGv2.XML
+index a388d3c..e604537 100644
+--- a/config-arm/TR181-USGv2.XML
++++ b/config-arm/TR181-USGv2.XML
+@@ -9631,7 +9631,7 @@
+ 
+                 <name>Protocol</name>
+ 
+-                <type>string: TCP(1),UDP(2),TCP_UDP(3)</type>
++                <type>string: TCP(1),UDP(2),TCP_UDP(3),ICMP(4)</type>
+ 
+                 <syntax>string</syntax>
+ 
+diff --git a/source/TR-181/middle_layer_src/cosa_firewall_dml.c b/source/TR-181/middle_layer_src/cosa_firewall_dml.c
+index 80fdbf6..dba1c16 100644
+--- a/source/TR-181/middle_layer_src/cosa_firewall_dml.c
++++ b/source/TR-181/middle_layer_src/cosa_firewall_dml.c
+@@ -2269,15 +2269,7 @@ X_QCOMRule_GetParamStringValue
+ 
+     if( AnscEqualString(ParamName, "Protocol", TRUE))
+     {
+-       // If Protocol is not set or empty, return default "udp"
+-       if (!pXQCOMRule->Protocol || pXQCOMRule->Protocol[0] == '\0')
+-       {
+-           AnscCopyString(pValue, "udp");
+-       }
+-       else
+-       {
+-           AnscCopyString(pValue, pXQCOMRule->Protocol);
+-       }
++       AnscCopyString(pValue, pXQCOMRule->Protocol);
+        return 0;
+     }
+ 
+@@ -2343,8 +2335,6 @@ X_QCOMRule_SetParamBoolValue
+     if (AnscEqualString(ParamName, "Enable", TRUE))
+     {
+         pXQCOMRule->bEnabled = bValue;
+-        if (pXQCOMRule->Protocol[0] == '\0')
+-            AnscCopyString(pXQCOMRule->Protocol, "udp");
+         system("sysevent set firewall-restart");
+         return TRUE;
+     }
+@@ -2484,6 +2474,13 @@ X_QCOMRule_SetParamStringValue
+             AnscCopyString(pXQCOMRule->Protocol, "tcp_udp");
+              return TRUE;
+         }
++        else if(strcmp(pString, "icmp") == 0) {
++            AnscCopyString(pXQCOMRule->Protocol, "icmp");
++            //silently drop any port left over from previous tcp/udp/tcp_udp configuration.
++            pXQCOMRule->SourcePort = 0;
++            pXQCOMRule->DestinationPort = 0;
++            return TRUE;
++        }
+         else
+         {
+             return FALSE;
+@@ -2586,7 +2583,75 @@ X_QCOMRule_Validate
+ {
+     PCOSA_CONTEXT_LINK_OBJECT          pLinkObj       = (PCOSA_CONTEXT_LINK_OBJECT)hInsContext;
+     PCOSA_DML_FIREWALL_QCOMRULE      pXQCOMRule    = (PCOSA_DML_FIREWALL_QCOMRULE)pLinkObj->hContext;
++    COSA_DML_FIREWALL_QCOMRULE        OrigRule      = {0};
++    BOOL                               bReject       = FALSE;
++
++    //Setters mutate pXQCOMRule before Validate() runs, and nothing calls Rollback() on reject. Resync from persisted store here so a rejected transaction can't leak into getv or corrupt the next transaction.
++#define RULE_REJECT(param) \
++    do { \
++        AnscCopyString(pReturnParamName, (param)); \
++        *puLength = strlen(pReturnParamName); \
++        bReject = TRUE; \
++        goto RuleValidateDone; \
++    } while (0)
++
++    //Once committed with Enable=TRUE, lock the rule. Check persisted state,not pXQCOMRule as this transaction's setters already overwrote it.
++    if (!pLinkObj->bNew)
++    {
++        CosaDmlQcomRuleGetConf(pXQCOMRule->InstanceNumber, &OrigRule);
++        if (OrigRule.bEnabled)
++        {
++            CcspTraceWarning(("X_QCOMRule_Validate: reject instance=%lu, rule is already Enable=TRUE and locked, no field changes allowed\n", pXQCOMRule->InstanceNumber));
++            RULE_REJECT("Enable");
++        }
++    }
++
++    //Protocol/Direction empty,reject the transaction before it ever commits.
++    if (pXQCOMRule->bEnabled)
++    {
++        if (pXQCOMRule->Protocol[0] == '\0')
++        {
++            CcspTraceWarning(("X_QCOMRule_Validate: reject instance=%lu, Enable=TRUE requires non-empty Protocol\n", pXQCOMRule->InstanceNumber));
++            RULE_REJECT("Protocol");
++        }
++        if (pXQCOMRule->Direction[0] == '\0')
++        {
++            CcspTraceWarning(("X_QCOMRule_Validate: reject instance=%lu, Enable=TRUE requires non-empty Direction\n", pXQCOMRule->InstanceNumber));
++            RULE_REJECT("Direction");
++        }
++    }
++
++    if (strcmp(pXQCOMRule->Protocol,"icmp") == 0)
++    {
++        if (pXQCOMRule->SourcePort != 0)
++        {
++            CcspTraceWarning(("X_QCOMRule_Validate: reject instance=%lu, SourcePort must be 0 when Protocol=icmp\n", pXQCOMRule->InstanceNumber));
++            RULE_REJECT("SourcePort");
++        }
++        if (pXQCOMRule->DestinationPort != 0)
++        {
++            CcspTraceWarning(("X_QCOMRule_Validate: reject instance=%lu, DestPort must be 0 when Protocol=icmp\n", pXQCOMRule->InstanceNumber));
++            RULE_REJECT("DestPort");
++        }
++    }
++
++RuleValidateDone:
++    if (bReject)
++    {
++        if (!pLinkObj->bNew)
++        {
++            X_QCOMRule_Rollback(hInsContext);
++        }
++        else
++        {
++            //New row has nothing persisted to roll back to. Force bEnabled=FALSE so a rejected Enable=true can't leak into a later, unrelated commit
++            pXQCOMRule->bEnabled = FALSE;
++        }
++        return FALSE;
++    }
+     return TRUE;
++#undef RULE_REJECT
++
+ }
+ 
+ /**********************************************************************
+-- 
+2.34.1
+

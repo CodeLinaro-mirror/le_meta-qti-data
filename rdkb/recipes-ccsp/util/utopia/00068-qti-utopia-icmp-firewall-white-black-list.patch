@@ -1,0 +1,533 @@
+This patch file is from Qualcomm Technologies, Inc.
+and is provided under the following license:
+
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+
+From 44fc5998c64b654f31cdd5479766463141ceb873 Mon Sep 17 00:00:00 2001
+From: Nishana Biddanda Belliappa <nbiddand@qti.qualcomm.com>
+Date: Thu, 26 Nov 2026 09:11:10 +0000
+Subject: [PATCH] Support for ICMP/ICMPv6 protocol in firewall whitelist and blacklist
+
+Signed-off-by: Nishana Biddanda Belliappa <nbiddand@qti.qualcomm.com>
+
+---
+ source/firewall/firewall.c      | 164 ++++++++++++++++++++++++++++++--
+ source/firewall/firewall.h      |   1 +
+ source/firewall/firewall_ipv6.c | 150 ++++++++++++++++++++++++++---
+ 3 files changed, 295 insertions(+), 20 deletions(-)
+
+diff --git a/source/firewall/firewall.c b/source/firewall/firewall.c
+index 51a1420..d8be8ec 100644
+--- a/source/firewall/firewall.c
++++ b/source/firewall/firewall.c
+@@ -3132,6 +3132,79 @@ static int prepare_globals_from_configuration(void)
+    return(0);
+ }
+ 
++static void DeleteConntrackEntryForICMPv4(const char *source_ip, const char *destination_ip)
++{
++    char conntrack_cmd[256]={0};
++    snprintf(conntrack_cmd, sizeof(conntrack_cmd), "conntrack -D -p icmp");
++    if (('\0' != source_ip[0]) && strcmp("0.0.0.0", source_ip))
++    {
++        strlcat(conntrack_cmd, " -s ", sizeof(conntrack_cmd));
++        strlcat(conntrack_cmd, source_ip, sizeof(conntrack_cmd));
++    }
++    if (('\0' != destination_ip[0]) && strcmp("0.0.0.0", destination_ip))
++    {
++        strlcat(conntrack_cmd, " -d ", sizeof(conntrack_cmd));
++        strlcat(conntrack_cmd, destination_ip, sizeof(conntrack_cmd));
++    }
++    system(conntrack_cmd);
++}
++
++static int RuleHasEnabledUplinkIcmpV4(void)
++{
++    char count_str[MAX_QUERY]={0};
++    char namespace[MAX_NAMESPACE]={0};
++    char query[MAX_QUERY]={0};
++    int count = 0, idx, rc;
++
++    rc = syscfg_get(NULL, "X_QCOMRule_Count", count_str, sizeof(count_str));
++    if (0 != rc || '\0' == count_str[0])
++        return 0;
++    count = atoi(count_str);
++    if (MAX_SYSCFG_ENTRIES < count)
++        count = MAX_SYSCFG_ENTRIES;
++
++    for (idx = 1; idx <= count; idx++)
++    {
++        char enable[MAX_QUERY]={0}, protocol[10]={0}, direction[15]={0};
++        char source_ip[20]={0}, destination_ip[20]={0};
++        char v6_src_chk[64]={0}, v6_dst_chk[64]={0};
++        int v6_addr_set, v4_addr_set;
++
++        namespace[0] = '\0';
++        snprintf(query, sizeof(query), "X_QCOMRule_%d", idx);
++        rc = syscfg_get(NULL, query, namespace, sizeof(namespace));
++        if (0 != rc || '\0' == namespace[0])
++            continue;
++
++        rc = syscfg_get(namespace, "Enable", enable, sizeof(enable));
++        if (0 != rc || '\0' == enable[0] || 0 == strcmp("0", enable))
++            continue;
++
++        rc = syscfg_get(namespace, "Protocol", protocol, sizeof(protocol));
++        if (0 != rc || strcmp(protocol, "icmp") != 0)
++            continue;
++
++        rc = syscfg_get(namespace, "Direction", direction, sizeof(direction));
++        if ('\0' == direction[0] || strncasecmp(direction, "Uplink", strlen("Uplink")) != 0)
++            continue;
++
++        syscfg_get(namespace, "SourceIPAddr", source_ip, sizeof(source_ip));
++        syscfg_get(namespace, "DestinationIPAddr", destination_ip, sizeof(destination_ip));
++        syscfg_get(namespace, "SourceIPv6Addr", v6_src_chk, sizeof(v6_src_chk));
++        syscfg_get(namespace, "DestinationIPv6Addr", v6_dst_chk, sizeof(v6_dst_chk));
++
++        v6_addr_set = ('\0' != v6_src_chk[0]) || ('\0' != v6_dst_chk[0]);
++        v4_addr_set = (('\0' != source_ip[0]) && strcmp("0.0.0.0", source_ip)) ||
++                      (('\0' != destination_ip[0]) && strcmp("0.0.0.0", destination_ip));
++
++        if (v6_addr_set && !v4_addr_set)
++            continue;   // v6-only config
++
++        return 1;
++    }
++    return 0;
++}
++
+ /*********************************************************
+  *  Procedure     : do_x_qcomrule_firewall
+  *  Purpose       : prepare the iptables-restore statements for
+@@ -3164,17 +3237,29 @@ static int do_x_qcomrule_firewall(FILE* mangle_fp)
+     {
+         fprintf(mangle_fp,"-I PREROUTING -m connmark --mark 0x35000000/0xff000000 -j DROP\n");
+         fprintf(mangle_fp,"-I POSTROUTING -m connmark --mark 0x35000000/0xff000000 -j DROP\n");
++        fprintf(mangle_fp,"-I OUTPUT -p icmp -m connmark --mark 0x35000000/0xff000000 -j DROP\n");
+     }
+     // Adding the ACCEPT rule for marked packet and default DROP rule for rest in case of Whitelist in PREROUTING to handle DL and POSTROUTING to handle UL
+     else if(strncasecmp(query, "Whitelist", strlen("Whitelist")) == 0)
+     {
++        int i;
++        int has_v4_uplink_icmp = RuleHasEnabledUplinkIcmpV4();
++        const char *icmpv4_control_types[] = {"3","11"};
+         fprintf(mangle_fp,"-A PREROUTING -i %s -j DROP\n",current_wan_ifname);
+         fprintf(mangle_fp,"-I POSTROUTING -o %s -j DROP\n",current_wan_ifname);
+         fprintf(mangle_fp,"-I POSTROUTING -m connmark --mark 0x35000000/0xff000000 -j ACCEPT\n");
+         fprintf(mangle_fp,"-I PREROUTING -m connmark --mark 0x35000000/0xff000000 -j ACCEPT\n");
+         fprintf(mangle_fp,"-A OUTPUT -o %s -j DROP\n", current_wan_ifname);
+         fprintf(mangle_fp,"-I OUTPUT -m connmark --mark 0x35000000/0xff000000 -j ACCEPT\n");
+-        fprintf(mangle_fp,"-I OUTPUT -o %s -j CONNMARK --set-mark 0x35000000/0xff000000\n", current_wan_ifname);
++        if (has_v4_uplink_icmp)
++            fprintf(mangle_fp,"-I OUTPUT -o %s ! -p icmp -j CONNMARK --set-mark 0x35000000/0xff000000\n", current_wan_ifname);
++        else
++            fprintf(mangle_fp,"-I OUTPUT -o %s -j CONNMARK --set-mark 0x35000000/0xff000000\n", current_wan_ifname);
++        for (i = 0; i < (int)(sizeof(icmpv4_control_types)/sizeof(icmpv4_control_types[0])); i++) {
++            fprintf(mangle_fp,"-I PREROUTING -i %s -p icmp --icmp-type %s -j ACCEPT\n", current_wan_ifname, icmpv4_control_types[i]);
++            if (has_v4_uplink_icmp)
++                fprintf(mangle_fp,"-I OUTPUT -o %s -p icmp --icmp-type %s -j ACCEPT\n", current_wan_ifname, icmpv4_control_types[i]);
++        }
+     }
+     else
+     {
+@@ -3248,9 +3333,24 @@ static int do_x_qcomrule_firewall(FILE* mangle_fp)
+                 strlcat(rule_udp, " -p udp",sizeof(rule_udp));
+                 rule_form = 1;
+             }
++            else if(strcmp(protocol, "icmp") == 0){
++                char v6_src_chk[64]={0}, v6_dst_chk[64]={0};
++                int v6_addr_set, v4_addr_set;
++                syscfg_get(namespace, "SourceIPv6Addr", v6_src_chk, sizeof(v6_src_chk));
++                syscfg_get(namespace, "DestinationIPv6Addr", v6_dst_chk, sizeof(v6_dst_chk));
++                v6_addr_set = ('\0' != v6_src_chk[0]) || ('\0' != v6_dst_chk[0]);
++                v4_addr_set = (('\0' != source_ip[0]) && strcmp("0.0.0.0", source_ip)) ||
++                              (('\0' != destination_ip[0]) && strcmp("0.0.0.0", destination_ip));
++                if (v6_addr_set && !v4_addr_set) {
++                    // IPv6-only config -- do not generate an IPv4 ICMP rule
++                    continue;
++                }
++                strlcat(rule, " -p icmp", sizeof(rule));
++                rule_form = 1;
++            }
+             char source_port[15]={0};
+             rc = syscfg_get(namespace, "SourcePort", source_port, sizeof(source_port));
+-            if (0 == rc && '\0' != source_port[0] && '0'!=source_port[0]) {
++            if (strcmp(protocol, "icmp") != 0 && 0 == rc && '\0' != source_port[0] && '0'!=source_port[0]) {
+                 // Adding source port to rule
+                 strlcat(rule, " --sport ", sizeof(rule));
+                 strlcat(rule, source_port, sizeof(rule));
+@@ -3262,7 +3362,7 @@ static int do_x_qcomrule_firewall(FILE* mangle_fp)
+             }
+             char destination_port[15]={0};
+             rc = syscfg_get(namespace, "DestinationPort", destination_port, sizeof(destination_port));
+-            if (0 == rc && '\0' != destination_port[0] && '0'!=destination_port[0]) {
++            if (strcmp(protocol, "icmp") != 0 && 0 == rc && '\0' != destination_port[0] && '0'!=destination_port[0]) {
+                 // Adding destination port to rule
+                 strlcat(rule, " --dport ", sizeof(rule));
+                 strlcat(rule, destination_port, sizeof(rule));
+@@ -3286,6 +3386,18 @@ static int do_x_qcomrule_firewall(FILE* mangle_fp)
+                if (strcmp(protocol, "tcp_udp") == 0)
+                     strlcat(rule_udp, " -m conntrack --ctstate NEW", sizeof(rule_udp));
+             }
++            if (strcmp(protocol, "icmp") == 0 && direction[0] != '\0' &&
++                strncasecmp(direction, "Downlink", strlen("Downlink")) == 0)
++            {
++                // Match new inbound ICMP only, excludes reply packets to DUT's own pings
++                strlcat(rule, " -m conntrack --ctstate NEW", sizeof(rule));
++            }
++            if (strcmp(protocol, "icmp") == 0 && direction[0] != '\0' &&
++                strncasecmp(direction, "Uplink", strlen("Uplink")) == 0)
++            {
++                // Match new outbound ICMP only, excludes the DUT's own reply packets to inbound Downlink pings
++                strlcat(rule, " -m conntrack --ctstate NEW", sizeof(rule));
++            }
+             strlcat(rule, " -j CONNMARK --set-mark 0x35000000/0xff000000", sizeof(rule));  // Adding connmark 0x35000000/0xff000000 to rule
+             if(strcmp(protocol, "tcp_udp") == 0)
+                 strlcat(rule_udp, " -j CONNMARK --set-mark 0x35000000/0xff000000", sizeof(rule_udp));
+@@ -3308,6 +3420,13 @@ static int do_x_qcomrule_firewall(FILE* mangle_fp)
+             }
+             system(iptables_cmd);  // Execute the delete command
+ 
++            if (direction[0] != '\0' && strncasecmp(direction, "Uplink", strlen("Uplink")) == 0 && strcmp(protocol, "icmp") == 0)
++            {
++                char iptables_cmd_output[512]={0};
++                snprintf(iptables_cmd_output, sizeof(iptables_cmd_output),"iptables -t mangle -D OUTPUT -o %s %s",current_wan_ifname, rule);
++                system(iptables_cmd_output);
++            }
++
+             //checking for protocol is tcp_udp
+             if(strcmp(protocol, "tcp_udp") == 0){
+                 strlcpy(iptables_cmd, "", sizeof(iptables_cmd));  // deleting the contents of iptables_cmd array for executing it for udp rule.
+@@ -3336,6 +3455,8 @@ static int do_x_qcomrule_firewall(FILE* mangle_fp)
+                     DeleteConntrackEntryForDropIPv4FirewallEntries(PROTOCOL_TCP, idx);
+                 else if (strcmp(protocol, "udp") == 0)
+                     DeleteConntrackEntryForDropIPv4FirewallEntries(PROTOCOL_UDP, idx);
++                else if (strcmp(protocol, "icmp") == 0)
++                    DeleteConntrackEntryForICMPv4(source_ip, destination_ip);
+                 else
+                 {
+                     DeleteConntrackEntryForDropIPv4FirewallEntries(PROTOCOL_TCP, idx);
+@@ -3366,6 +3487,8 @@ static int do_x_qcomrule_firewall(FILE* mangle_fp)
+                     fprintf(mangle_fp, "-I FORWARD -i %s -o %s %s\n", lan_ifname, current_wan_ifname, rule);
+                     if(strcmp(protocol, "tcp_udp") == 0)
+                         fprintf(mangle_fp, "-I FORWARD -i %s -o %s %s\n", lan_ifname, current_wan_ifname, rule_udp);
++                    if(strcmp(protocol, "icmp") == 0)
++                        fprintf(mangle_fp, "-I OUTPUT -o %s %s\n", current_wan_ifname, rule);
+                 }
+                 /* Conntrack deletion moved to flush_xqcomrule_conntrack_entries()
+                  * which is called after iptables-restore completes. */
+@@ -14890,6 +15013,10 @@ static void flush_xqcomrule_conntrack_entries(int is_ipv6)
+     int  count=0, idx=0, rc=0;
+     char namespace[MAX_NAMESPACE]={0};
+     char protocol[10]={0};
++    char source_ip[20]={0};
++    char destination_ip[20]={0};
++    char source_ipv6[64]={0};
++    char destination_ipv6[64]={0};
+ 
+     rc = syscfg_get(NULL, "firewall_rule_type", firewall_rule_type, sizeof(firewall_rule_type));
+     if (0 != rc || '\0' == firewall_rule_type[0])
+@@ -14931,6 +15058,17 @@ static void flush_xqcomrule_conntrack_entries(int is_ipv6)
+ 
+         protocol[0] = '\0';
+         syscfg_get(namespace, "Protocol", protocol, sizeof(protocol));
++        if (strcmp(protocol, "icmp") == 0) {
++            source_ip[0] = destination_ip[0] = '\0';
++            source_ipv6[0] = destination_ipv6[0] = '\0';
++            if (!is_ipv6) {
++                syscfg_get(namespace, "SourceIPAddr", source_ip, sizeof(source_ip));
++                syscfg_get(namespace, "DestinationIPAddr", destination_ip, sizeof(destination_ip));
++            } else {
++                syscfg_get(namespace, "SourceIPv6Addr", source_ipv6, sizeof(source_ipv6));
++                syscfg_get(namespace, "DestinationIPv6Addr", destination_ipv6, sizeof(destination_ipv6));
++            }
++        }
+ 
+         if (!is_ipv6) {
+             if (strncasecmp(firewall_rule_type, "Blacklist", strlen("Blacklist")) == 0)
+@@ -14939,6 +15077,8 @@ static void flush_xqcomrule_conntrack_entries(int is_ipv6)
+                     DeleteConntrackEntryForDropIPv4FirewallEntries(PROTOCOL_TCP, idx);
+                 else if (strcmp(protocol, "udp") == 0)
+                     DeleteConntrackEntryForDropIPv4FirewallEntries(PROTOCOL_UDP, idx);
++                else if (strcmp(protocol, "icmp") == 0)
++                    DeleteConntrackEntryForICMPv4(source_ip, destination_ip);
+                 else
+                 {
+                     DeleteConntrackEntryForDropIPv4FirewallEntries(PROTOCOL_TCP, idx);
+@@ -14947,8 +15087,12 @@ static void flush_xqcomrule_conntrack_entries(int is_ipv6)
+             }
+             else if (strncasecmp(firewall_rule_type, "Whitelist", strlen("Whitelist")) == 0)
+             {
+-                DeleteConntrackEntryForAcceptIPv4FirewallEntries(PROTOCOL_TCP, idx);
+-                DeleteConntrackEntryForAcceptIPv4FirewallEntries(PROTOCOL_UDP, idx);
++                if (strcmp(protocol, "icmp") == 0)
++                    DeleteConntrackEntryForICMPv4(source_ip, destination_ip);
++                else {
++                    DeleteConntrackEntryForAcceptIPv4FirewallEntries(PROTOCOL_TCP, idx);
++                    DeleteConntrackEntryForAcceptIPv4FirewallEntries(PROTOCOL_UDP, idx);
++                }
+             }
+         } else {
+             if (strncasecmp(firewall_rule_type, "Blacklist", strlen("Blacklist")) == 0)
+@@ -14957,6 +15101,8 @@ static void flush_xqcomrule_conntrack_entries(int is_ipv6)
+                     DeleteConntrackEntryForDropIPv6FirewallEntries(PROTOCOL_TCP, idx);
+                 else if (strcmp(protocol, "udp") == 0)
+                     DeleteConntrackEntryForDropIPv6FirewallEntries(PROTOCOL_UDP, idx);
++                else if (strcmp(protocol, "icmp") == 0)
++                    DeleteConntrackEntryForICMPv6(source_ipv6, destination_ipv6);
+                 else
+                 {
+                     DeleteConntrackEntryForDropIPv6FirewallEntries(PROTOCOL_TCP, idx);
+@@ -14965,8 +15111,12 @@ static void flush_xqcomrule_conntrack_entries(int is_ipv6)
+             }
+             else if (strncasecmp(firewall_rule_type, "Whitelist", strlen("Whitelist")) == 0)
+             {
+-                DeleteConntrackEntryForAcceptIPv6FirewallEntries(PROTOCOL_TCP, idx);
+-                DeleteConntrackEntryForAcceptIPv6FirewallEntries(PROTOCOL_UDP, idx);
++                if (strcmp(protocol, "icmp") == 0)
++                    DeleteConntrackEntryForICMPv6(source_ipv6, destination_ipv6);
++                else {
++                    DeleteConntrackEntryForAcceptIPv6FirewallEntries(PROTOCOL_TCP, idx);
++                    DeleteConntrackEntryForAcceptIPv6FirewallEntries(PROTOCOL_UDP, idx);
++                }
+             }
+         }
+     }
+diff --git a/source/firewall/firewall.h b/source/firewall/firewall.h
+index 30dd64f..b6c992f 100644
+--- a/source/firewall/firewall.h
++++ b/source/firewall/firewall.h
+@@ -129,6 +129,7 @@ bool DeleteConntrackEntryForDropIPv4FirewallEntries(int protocol_num, int idx);
+ bool DeleteConntrackEntryForAcceptIPv4FirewallEntries(int protocol_num, int idx);
+ bool DeleteConntrackEntryForDropIPv6FirewallEntries(int protocol_num, int idx);
+ bool DeleteConntrackEntryForAcceptIPv6FirewallEntries(int protocol_num, int idx);
++void DeleteConntrackEntryForICMPv6(const char *source_ipv6, const char *destination_ipv6);
+ #define CONNTRACK_ENTRIES "/tmp/conntrack_entries.txt"
+ #define CONNTRACK_ENTRIES_V6 "/tmp/conntrack_entries_v6.txt"
+ #define UTOPIA_FW_LOG "/tmp/utopia_firewall.txt"
+diff --git a/source/firewall/firewall_ipv6.c b/source/firewall/firewall_ipv6.c
+index f3923cb..71cac79 100644
+--- a/source/firewall/firewall_ipv6.c
++++ b/source/firewall/firewall_ipv6.c
+@@ -2022,6 +2022,78 @@ void do_ipv6_UIoverWAN_filter(FILE* fp) {
+ 
+         FIREWALL_DEBUG("Exiting do_ipv6_UIoverWAN_filter \n"); 
+ }
++
++void DeleteConntrackEntryForICMPv6(const char *source_ipv6, const char *destination_ipv6)
++{
++    char conntrack_cmd[320]={0};
++    snprintf(conntrack_cmd, sizeof(conntrack_cmd), "conntrack -f ipv6 -D -p icmpv6");
++    if ('\0' != source_ipv6[0]) {
++        strlcat(conntrack_cmd, " -s ", sizeof(conntrack_cmd));
++        strlcat(conntrack_cmd, source_ipv6, sizeof(conntrack_cmd));
++    }
++    if ('\0' != destination_ipv6[0]) {
++        strlcat(conntrack_cmd, " -d ", sizeof(conntrack_cmd));
++        strlcat(conntrack_cmd, destination_ipv6, sizeof(conntrack_cmd));
++    }
++    system(conntrack_cmd);
++}
++
++static int RuleHasEnabledUplinkIcmpV6(void)
++{
++    char count_str[MAX_QUERY]={0};
++    char namespace[MAX_NAMESPACE]={0};
++    char query[MAX_QUERY]={0};
++    int count = 0, idx, rc;
++
++    rc = syscfg_get(NULL, "X_QCOMRule_Count", count_str, sizeof(count_str));
++    if (0 != rc || '\0' == count_str[0])
++        return 0;
++    count = atoi(count_str);
++    if (MAX_SYSCFG_ENTRIES < count)
++        count = MAX_SYSCFG_ENTRIES;
++
++    for (idx = 1; idx <= count; idx++)
++    {
++        char enable[MAX_QUERY]={0}, protocol[10]={0}, direction[15]={0};
++        char v4_src_chk[20]={0}, v4_dst_chk[20]={0};
++        char source_ipv6[64]={0}, destination_ipv6[64]={0};
++        int v4_addr_set, v6_addr_set;
++
++        namespace[0] = '\0';
++        snprintf(query, sizeof(query), "X_QCOMRule_%d", idx);
++        rc = syscfg_get(NULL, query, namespace, sizeof(namespace));
++        if (0 != rc || '\0' == namespace[0])
++            continue;
++
++        rc = syscfg_get(namespace, "Enable", enable, sizeof(enable));
++        if (0 != rc || '\0' == enable[0] || 0 == strcmp("0", enable))
++            continue;
++
++        rc = syscfg_get(namespace, "Protocol", protocol, sizeof(protocol));
++        if (0 != rc || strcmp(protocol, "icmp") != 0)
++            continue;
++
++        rc = syscfg_get(namespace, "Direction", direction, sizeof(direction));
++        if ('\0' == direction[0] || strncasecmp(direction, "Uplink", strlen("Uplink")) != 0)
++            continue;
++
++        syscfg_get(namespace, "SourceIPAddr", v4_src_chk, sizeof(v4_src_chk));
++        syscfg_get(namespace, "DestinationIPAddr", v4_dst_chk, sizeof(v4_dst_chk));
++        syscfg_get(namespace, "SourceIPv6Addr", source_ipv6, sizeof(source_ipv6));
++        syscfg_get(namespace, "DestinationIPv6Addr", destination_ipv6, sizeof(destination_ipv6));
++
++        v4_addr_set = (('\0' != v4_src_chk[0]) && strcmp("0.0.0.0", v4_src_chk)) ||
++                      (('\0' != v4_dst_chk[0]) && strcmp("0.0.0.0", v4_dst_chk));
++        v6_addr_set = ('\0' != source_ipv6[0]) || ('\0' != destination_ipv6[0]);
++
++        if (v4_addr_set && !v6_addr_set)
++            continue;
++
++        return 1;
++    }
++    return 0;
++}
++
+ /*********************************************************
+  *  Procedure     : do_x_qcomrule_firewall_v6
+  *  Purpose       : prepare the ip6tables-restore statements for
+@@ -2052,19 +2124,31 @@ int do_x_qcomrule_firewall_v6(FILE* mangle_fp)
+     // Adding the DROP rule for marked packet in case of Blacklist in PREROUTING to handle DL and POSTROUTING to handle UL
+     if  (strncasecmp(query, "Blacklist", strlen("Blacklist")) == 0)
+     {
+-        fprintf(mangle_fp,"-I PREROUTING -m connmark --mark 53 -j DROP\n");
+-        fprintf(mangle_fp,"-I POSTROUTING -m connmark --mark 53 -j DROP\n");
++        fprintf(mangle_fp,"-I PREROUTING -m connmark --mark 0x35000000/0xff000000 -j DROP\n");
++        fprintf(mangle_fp,"-I POSTROUTING -m connmark --mark 0x35000000/0xff000000 -j DROP\n");
++        fprintf(mangle_fp,"-I OUTPUT -p icmpv6 -m connmark --mark 0x35000000/0xff000000 -j DROP\n");
+     }
+     // Adding the ACCEPT rule for marked packet and default DROP rule for rest in case of Whitelist in PREROUTING to handle DL and POSTROUTING to handle UL
+     else if(strncasecmp(query, "Whitelist", strlen("Whitelist")) == 0)
+     {
++        int i;
++        int has_v6_uplink_icmpv6 = RuleHasEnabledUplinkIcmpV6();
++        const char *icmpv6_control_types[] = {"1","2","3","4","133","134","135","136","137"};
+         fprintf(mangle_fp,"-A PREROUTING -i %s -j DROP\n",current_wan_ifname);
+         fprintf(mangle_fp,"-I POSTROUTING -o %s -j DROP\n",current_wan_ifname);
+-        fprintf(mangle_fp,"-I POSTROUTING -m connmark --mark 53 -j ACCEPT\n");
+-        fprintf(mangle_fp,"-I PREROUTING -m connmark --mark 53 -j ACCEPT\n");
++        fprintf(mangle_fp,"-I POSTROUTING -m connmark --mark 0x35000000/0xff000000 -j ACCEPT\n");
++        fprintf(mangle_fp,"-I PREROUTING -m connmark --mark 0x35000000/0xff000000 -j ACCEPT\n");
+         fprintf(mangle_fp,"-A OUTPUT -o %s -j DROP\n", current_wan_ifname);
+-        fprintf(mangle_fp,"-I OUTPUT -m connmark --mark 53 -j ACCEPT\n");
+-        fprintf(mangle_fp,"-I OUTPUT -o %s -j CONNMARK --set-mark 53\n", current_wan_ifname);
++        fprintf(mangle_fp,"-I OUTPUT -m connmark --mark 0x35000000/0xff000000 -j ACCEPT\n");
++        if (has_v6_uplink_icmpv6)
++            fprintf(mangle_fp,"-I OUTPUT -o %s ! -p icmpv6 -j CONNMARK --set-mark 0x35000000/0xff000000\n",current_wan_ifname);
++        else
++            fprintf(mangle_fp,"-I OUTPUT -o %s -j CONNMARK --set-mark 0x35000000/0xff000000\n", current_wan_ifname);
++        for (i = 0; i < (int)(sizeof(icmpv6_control_types)/sizeof(icmpv6_control_types[0])); i++) {
++            fprintf(mangle_fp,"-I PREROUTING -i %s -p icmpv6 --icmpv6-type %s -j ACCEPT\n", current_wan_ifname, icmpv6_control_types[i]);
++            if (has_v6_uplink_icmpv6)
++                fprintf(mangle_fp,"-I OUTPUT -o %s -p icmpv6 --icmpv6-type %s -j ACCEPT\n", current_wan_ifname, icmpv6_control_types[i]);
++        }
+     }
+     else
+     {
+@@ -2142,9 +2226,24 @@ int do_x_qcomrule_firewall_v6(FILE* mangle_fp)
+                 strlcat(rule_udp, " -p udp",sizeof(rule_udp));
+                 rule_form = 1;
+             }
++            else if(strcmp(protocol, "icmp") == 0){ // REQ-001/REQ-002
++                char v4_src_chk[20]={0}, v4_dst_chk[20]={0};
++                int v4_addr_set, v6_addr_set;
++                syscfg_get(namespace, "SourceIPAddr", v4_src_chk, sizeof(v4_src_chk));
++                syscfg_get(namespace, "DestinationIPAddr", v4_dst_chk, sizeof(v4_dst_chk));
++                v4_addr_set = (('\0' != v4_src_chk[0]) && strcmp("0.0.0.0", v4_src_chk)) ||
++                              (('\0' != v4_dst_chk[0]) && strcmp("0.0.0.0", v4_dst_chk));
++                v6_addr_set = ('\0' != source_ipv6[0]) || ('\0' != destination_ipv6[0]);
++                if (v4_addr_set && !v6_addr_set) {
++                    // IPv4-only config -- do not generate an IPv6 ICMPv6 rule
++                    continue;
++                }
++                strlcat(rule, " -p icmpv6", sizeof(rule));
++                rule_form = 1;
++            }
+             char source_port[15]={0};
+             rc = syscfg_get(namespace, "SourcePort", source_port, sizeof(source_port));
+-            if (0 == rc && '\0' != source_port[0] && '0'!=source_port[0]) {
++            if (strcmp(protocol, "icmp") != 0 && 0 == rc && '\0' != source_port[0] && '0'!=source_port[0]) {
+                 // Adding source port to rule
+                 strlcat(rule, " --sport ", sizeof(rule));
+                 strlcat(rule, source_port, sizeof(rule));
+@@ -2157,7 +2256,7 @@ int do_x_qcomrule_firewall_v6(FILE* mangle_fp)
+              }
+              char destination_port[15]={0};
+              rc = syscfg_get(namespace, "DestinationPort", destination_port, sizeof(destination_port));
+-             if (0 == rc && '\0' != destination_port[0] && '0'!=destination_port[0]) {
++             if (strcmp(protocol, "icmp") != 0 && 0 == rc && '\0' != destination_port[0] && '0'!=destination_port[0]) {
+                  // Adding destination port to rule
+                  strlcat(rule, " --dport ", sizeof(rule));
+                  strlcat(rule, destination_port, sizeof(rule));
+@@ -2182,11 +2281,23 @@ int do_x_qcomrule_firewall_v6(FILE* mangle_fp)
+                 if (strcmp(protocol, "tcp_udp") == 0)
+                     strlcat(rule_udp, " -m conntrack --ctstate NEW", sizeof(rule_udp));
+             }
+-            // Adding connmark 53 to rule
+-            strlcat(rule, " -j CONNMARK --set-mark 53", sizeof(rule));
+-            // Adding connmark 53 to rule for tcp_udp
++            if (strcmp(protocol, "icmp") == 0 && direction[0] != '\0' &&
++                strncasecmp(direction, "Downlink", strlen("Downlink")) == 0)
++            {
++                // Match new inbound ICMPv6 only, excludes reply packets to DUT's own ping
++                strlcat(rule, " -m conntrack --ctstate NEW", sizeof(rule));
++            }
++            if (strcmp(protocol, "icmp") == 0 && direction[0] != '\0' &&
++                strncasecmp(direction, "Uplink", strlen("Uplink")) == 0)
++            {
++                // Match new outbound ICMPv6 only, excludes the DUT's own reply packets to inbound Downlink pings
++                strlcat(rule, " -m conntrack --ctstate NEW", sizeof(rule));
++            }
++            // Adding connmark 0x35000000/0xff000000 to rule
++            strlcat(rule, " -j CONNMARK --set-mark 0x35000000/0xff000000", sizeof(rule));
++            // Adding connmark 0x35000000/0xff000000 to rule for tcp_udp
+             if(strcmp(protocol, "tcp_udp") == 0)
+-                strlcat(rule_udp, " -j CONNMARK --set-mark 53", sizeof(rule_udp));
++                strlcat(rule_udp, " -j CONNMARK --set-mark 0x35000000/0xff000000", sizeof(rule_udp));
+             if (0 == strcmp("0", query)) {
+                 // Delete rule using ip6tables command
+                 if (direction[0] != '\0' && strncasecmp(direction, "Uplink", strlen("Uplink")) == 0)
+@@ -2199,6 +2310,14 @@ int do_x_qcomrule_firewall_v6(FILE* mangle_fp)
+                     snprintf(iptables_cmd, sizeof(iptables_cmd),"ip6tables -t mangle -D PREROUTING -i %s %s",current_wan_ifname, rule);
+                 }
+                 system(iptables_cmd);  // Execute the delete command
++
++                if (direction[0] != '\0' && strncasecmp(direction, "Uplink", strlen("Uplink")) == 0 && strcmp(protocol, "icmp") == 0)
++                {
++                    char iptables_cmd_output[512]={0};
++                    snprintf(iptables_cmd_output, sizeof(iptables_cmd_output),"ip6tables -t mangle -D OUTPUT -o %s %s",current_wan_ifname, rule);
++                    system(iptables_cmd_output);
++                }
++
+                 if(strcmp(protocol, "tcp_udp") == 0){
+                     strlcpy(iptables_cmd, "", sizeof(iptables_cmd));  // deleting the contents of iptables_cmd array for executing it for udp rule.
+                     if (direction[0] != '\0' && strncasecmp(direction, "Uplink", strlen("Uplink")) == 0)
+@@ -2220,6 +2339,8 @@ int do_x_qcomrule_firewall_v6(FILE* mangle_fp)
+                         DeleteConntrackEntryForDropIPv6FirewallEntries(PROTOCOL_TCP, idx);
+                     else if (strcmp(protocol, "udp") == 0)
+                         DeleteConntrackEntryForDropIPv6FirewallEntries(PROTOCOL_UDP, idx);
++                    else if (strcmp(protocol, "icmp") == 0)
++                        DeleteConntrackEntryForICMPv6(source_ipv6, destination_ipv6);
+                     else
+                     {
+                         DeleteConntrackEntryForDropIPv6FirewallEntries(PROTOCOL_TCP, idx);
+@@ -2229,8 +2350,11 @@ int do_x_qcomrule_firewall_v6(FILE* mangle_fp)
+             }
+             else {
+                 // Add FORWARD marking rule to mangle file to handle UL and PREROUTING marking rule to handle DL
+-                if (direction[0] != '\0' && strncasecmp(direction, "Uplink", strlen("Uplink")) == 0)
++                if (direction[0] != '\0' && strncasecmp(direction, "Uplink", strlen("Uplink")) == 0) {
+                     fprintf(mangle_fp, "-I FORWARD -i %s -o %s %s\n", lan_ifname, current_wan_ifname, rule);
++                    if (strcmp(protocol, "icmp") == 0)
++                        fprintf(mangle_fp, "-I OUTPUT -o %s %s\n", current_wan_ifname, rule);
++                }
+                 else if (direction[0] != '\0' && strncasecmp(direction, "Downlink", strlen("Downlink")) == 0)
+                     fprintf(mangle_fp, "-I PREROUTING -i %s %s\n", current_wan_ifname, rule);
+                 if(strcmp(protocol, "tcp_udp") == 0){
+-- 
+2.34.1
+
