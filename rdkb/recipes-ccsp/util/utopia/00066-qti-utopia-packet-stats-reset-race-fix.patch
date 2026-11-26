@@ -1,0 +1,115 @@
+This patch file is from Qualcomm Technologies, Inc.
+and is provided under the following license:
+
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+
+From: Alan Wong <alanwong@qti.qualcomm.com>
+Date: Mon, 23 Nov 2026 00:00:00 +0000
+Subject: [PATCH] utopia: fix packet stats reset lost on overlapping firewall restarts
+
+Signed-off-by: Alan Wong <alanwong@qti.qualcomm.com>
+---
+ source/firewall/firewall.c          |    4 ++++
+ source/firewall/firewall_extn_qti.c |   33 +++++++++++++++------------------
+ 2 files changed, 19 insertions(+), 18 deletions(-)
+
+--- a/source/firewall/firewall.c
++++ b/source/firewall/firewall.c
+@@ -15673,6 +15673,9 @@
+    FILE *fp=NULL;
+    char cmd[CMD_BFR_SIZE];
+ 
++   /* latch reset_packet_stats for this run */
++   IPAStatReset();
++
+    /* If firewall is starting for the first time, we need to flush connection tracking */
+    temp[0] = '\0';
+    sysevent_get(sysevent_fd, sysevent_token, "firewall-status", temp, sizeof(temp));
+@@ -15754,6 +15757,7 @@
+        if (-1 == ret2)
+            FIREWALL_DEBUG("[%s] writeIpv6StatsFile failed\n" COMMA __FUNCTION__);
+    }
++   /* clear only if this run consumed the reset */
+    if (1 == IPAStatReset())
+    {
+        sysevent_set(sysevent_fd, sysevent_token, "reset_packet_stats", "0", 0);
+--- a/source/firewall/firewall_extn_qti.c
++++ b/source/firewall/firewall_extn_qti.c
+@@ -159,21 +159,28 @@
+    return 0;
+ }
+ 
++/* reset_packet_stats is read once per firewall run and reused, so a reset
++ * requested mid-run is left set for the next run instead of being cleared */
++static int ipa_stat_reset = -1;
++
+ int IPAStatReset()
+ {
+    char tmp[MAX_QUERY] = {0};
++
++   if (-1 != ipa_stat_reset)
++       return ipa_stat_reset;
++
++   ipa_stat_reset = 0;
+    if (0 == sysevent_get(sysevent_fd, sysevent_token, "reset_packet_stats", tmp, sizeof(tmp)))
+-    {
++   {
+        if (atoi(tmp) == 1)
+-       {
+-           return 1;
+-       }
+-    }
++           ipa_stat_reset = 1;
++   }
+    else
+    {
+        FIREWALL_DEBUG("[%s:%d] reset_packet_stats sysevent failed\n" COMMA __FUNCTION__ COMMA __LINE__);
+    }
+-   return 0;
++   return ipa_stat_reset;
+ }
+  /*
+   * Check if iptables/ip6tables rules already added
+@@ -673,7 +680,6 @@
+     int ret = -1;
+     unsigned long tx_value_new =0, rx_value_new=0, total_tx_value=0, total_rx_value=0;
+     char tmp_reset[MAX_QUERY] = {0};
+-    int ret_reset = -1;
+ 
+     fp = fopen(IPV4_STATS_FILE, "r+");
+ 
+@@ -694,11 +700,7 @@
+         fp = NULL;
+         return -1;
+     }
+-    ret_reset = sysevent_get(sysevent_fd, sysevent_token, "reset_packet_stats", tmp_reset, sizeof(tmp_reset));
+-    if (0 != ret_reset)
+-    {
+-        FIREWALL_DEBUG("[%s:%d] sysevent for reset_packet_stats failed!!!!\n" COMMA __FUNCTION__ COMMA __LINE__);
+-    }
++    snprintf(tmp_reset, sizeof(tmp_reset), "%d", IPAStatReset());
+     fread(file_contents, sizeof(char), file_size, fp);
+     file_contents[file_size] = '\0';
+     fclose(fp);
+@@ -1024,7 +1026,6 @@
+     int ret = -1;
+     unsigned long tx_value_new =0, rx_value_new=0, total_tx_value=0, total_rx_value=0;
+     char tmp_reset[MAX_QUERY] = {0};
+-    int ret_reset = -1;
+ 
+     fp = fopen(IPV6_STATS_FILE, "r+");
+ 
+@@ -1054,11 +1055,7 @@
+     file_contents[file_size] = '\0';
+     fclose(fp);
+     fp = NULL;
+-    ret_reset = sysevent_get(sysevent_fd, sysevent_token, "reset_packet_stats", tmp_reset, sizeof(tmp_reset));
+-    if (0 != ret_reset)
+-    {
+-        FIREWALL_DEBUG("[%s:%d] sysevent for reset_packet_stats failed!!!!\n" COMMA __FUNCTION__ COMMA __LINE__);
+-    }
++    snprintf(tmp_reset, sizeof(tmp_reset), "%d", IPAStatReset());
+     // Split the file contents into individual lines
+     char *lines[1000] = {NULL};
+     unsigned char line_owned[1000] = {0};
