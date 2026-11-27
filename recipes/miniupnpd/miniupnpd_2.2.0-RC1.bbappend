@@ -14,4 +14,5 @@ do_compile() {
 }
 
 FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
+SRC_URI:append:echo = " file://003-qti-miniupnpd-ssdp-ratelimit-transient-sendto-errors.patch"
 SRC_URI:append:echo = " file://0001-miniupnpd-echo-interfaces.patch"

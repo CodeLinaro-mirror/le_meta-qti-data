@@ -1,0 +1,194 @@
+This patch file is from Qualcomm Technologies, Inc.
+and is provided under the following license:
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+From bd16c02a2b4c660ff09d50c774b5f51f5efb4602 Mon Sep 17 00:00:00 2001
+From: Guru Siva Karthik Mekala <gurusiva@qti.qualcomm.com>
+Date: Wed, 18 Nov 2026 16:53:26 +0530
+Subject: [PATCH] miniupnpd: rate-limit transient SSDP sendto() egress errors
+
+Signed-off-by: Gurusiva <gurusiva@qti.qualcomm.com>
+---
+ asyncsendto.c | 57 +++++++++++++++++++++++++++++++++++++++++++++++++++
+ asyncsendto.h | 17 +++++++++++++++
+ minissdp.c    | 23 ++++++++++++++++++---
+ 3 files changed, 94 insertions(+), 3 deletions(-)
+
+--- a/asyncsendto.h
++++ b/asyncsendto.h
+@@ -9,6 +9,8 @@
+ #define ASYNCSENDTO_H_INCLUDED
+ /* for fd_set */
+ #include <sys/select.h>
++/* for time_t */
++#include <time.h>
+
+ /* sendto_schedule() : see sendto(2)
+  * schedule sendto() call after delay (milliseconds) */
+@@ -48,4 +50,19 @@
+ /* empty the list */
+ void finalize_sendto(void);
+
++/* ssdp_sendto_err_prio() - classify a sendto() errno for SSDP notify paths.
++ * Transient errnos (ENETUNREACH / EHOSTUNREACH / ENODEV / EADDRNOTAVAIL),
++ * seen during LAN interface state transitions, are rate-limited to one
++ * LOG_DEBUG per errno per 60 s window; after ~5 consecutive windows of
++ * continuous failure the helper re-escalates one line to LOG_ERR so a
++ * sustained outage cannot stay silently suppressed.
++ *
++ * Caller supplies its own per-call-site state arrays (size 4, one slot per
++ * tracked errno). errno is preserved across the call.
++ *
++ * Returns: LOG_ERR (non-transient or escalation), LOG_DEBUG (window just
++ * rolled over), or -1 (suppress this message, inside an open window). */
++int ssdp_sendto_err_prio(int err, time_t *last_ts, unsigned *suppressed,
++                         unsigned *windows, const char *caller);
++
+ #endif
+--- a/asyncsendto.c
++++ b/asyncsendto.c
+@@ -22,6 +22,63 @@
+ #include "asyncsendto.h"
+ #include "upnputils.h"
+
++/* Rate-limit transient SSDP egress failures that occur during LAN
++ * interface state transitions. See asyncsendto.h for the contract.
++ * errno is preserved across the call. Escalates one line to LOG_ERR
++ * only after SSDP_ESCALATE_WINDOWS consecutive windows of continuous
++ * failure (~5 min). Discrete bursts separated by a quiet gap do NOT
++ * accumulate toward escalation - gap detector resets the window
++ * counter when more than SSDP_GAP_SECS pass with no activity, so
++ * repeated Ethernet/IPPT toggles don't produce a false LOG_ERR. */
++#define SSDP_WINDOW_SECS      60
++#define SSDP_GAP_SECS         (2 * SSDP_WINDOW_SECS)
++#define SSDP_ESCALATE_WINDOWS 5
++int ssdp_sendto_err_prio(int err, time_t *last_ts, unsigned *suppressed,
++                         unsigned *windows, const char *caller)
++{
++	int saved_errno = errno;
++	int idx;
++	time_t now;
++
++	switch (err) {
++	case ENETUNREACH:   idx = 0; break;
++	case EHOSTUNREACH:  idx = 1; break;
++	case ENODEV:        idx = 2; break;
++	case EADDRNOTAVAIL: idx = 3; break;
++	default:
++		errno = saved_errno;
++		return LOG_ERR;
++	}
++	now = time(NULL);
++	if (now - last_ts[idx] >= SSDP_WINDOW_SECS) {
++		unsigned prev = suppressed[idx];
++		/* Gap detector: if at least one full window elapsed with
++		 * no activity for this errno, this is a fresh burst (e.g.
++		 * a new interface toggle), not a continuation of a sustained
++		 * outage. Reset the consecutive-window counter so toggles
++		 * cannot accumulate into a false escalation. */
++		if (now - last_ts[idx] > SSDP_GAP_SECS) {
++			windows[idx] = 0;
++		}
++		last_ts[idx] = now;
++		suppressed[idx] = 0;
++		if (prev) {
++			syslog(LOG_DEBUG,
++			       "%s: suppressed %u transient egress errors (errno=%d) in prior window",
++			       caller, prev, err);
++		}
++		errno = saved_errno;
++		if (++windows[idx] >= SSDP_ESCALATE_WINDOWS) {
++			windows[idx] = 0;
++			return LOG_ERR;
++		}
++		return LOG_DEBUG;
++	}
++	suppressed[idx]++;
++	errno = saved_errno;
++	return -1;
++}
++
+ /* state diagram for a packet :
+  *
+  *                     |
+@@ -248,13 +305,27 @@
+ 					elt->state = EWAITREADY;
+ 					continue;
+ 				} else {
++					static time_t ts_last_ts[4];
++					static unsigned ts_suppressed[4];
++					static unsigned ts_windows[4];
+ 					char addr_str[64];
++					/* capture errno before sockaddr_to_string(), whose
++					 * AF_INET6 branch calls if_indextoname() which can
++					 * set errno (e.g. ENODEV) and clobber sendto()'s */
++					int sendto_errno = errno;
++					int prio;
+ 					/* uncatched error */
+ 					if(sockaddr_to_string(elt->dest_addr, addr_str, sizeof(addr_str)) <= 0)
+ 						addr_str[0] = '\0';
+-					syslog(LOG_ERR, "%s(sock=%d, len=%u, dest=%s): sendto: %m",
+-					       "try_sendto", elt->sockfd, (unsigned)elt->len,
+-					       addr_str);
++					prio = ssdp_sendto_err_prio(sendto_errno, ts_last_ts,
++					                            ts_suppressed, ts_windows,
++					                            "try_sendto");
++					if (prio >= 0) {
++						errno = sendto_errno;  /* restore for %m */
++						syslog(prio, "%s(sock=%d, len=%u, dest=%s): sendto: %m",
++						       "try_sendto", elt->sockfd, (unsigned)elt->len,
++						       addr_str);
++					}
+ 					ret--;
+ 				}
+ 			} else if((int)n != (int)elt->len) {
+--- a/minissdp.c
++++ b/minissdp.c
+@@ -631,6 +631,13 @@
+ 	{0, 0, 0}
+ };
+
++/* Per-call-site state for ssdp_sendto_err_prio() (defined in asyncsendto.c).
++ * One slot per tracked errno. Daemon is single-threaded (select() loop),
++ * so plain statics are safe. */
++static time_t   ssdp_notify_last_ts[4];
++static unsigned ssdp_notify_suppressed[4];
++static unsigned ssdp_notify_windows[4];
++
+ /* SendSSDPNotify() sends the SSDP NOTIFY to a specific
+  * destination, for a specific UPnP service or device */
+ static void
+@@ -698,8 +705,14 @@
+ 	}
+ 	n = sendto_or_schedule(s, bufr, l, 0, dest, dest_len);
+ 	if(n < 0) {
+-		syslog(LOG_ERR, "sendto(udp_notify=%d, %s): %m", s,
+-		       host ? host : "NULL");
++		int prio = ssdp_sendto_err_prio(errno, ssdp_notify_last_ts,
++		                                ssdp_notify_suppressed,
++		                                ssdp_notify_windows,
++		                                "SendSSDPNotify");
++		if (prio >= 0) {
++			syslog(prio, "sendto(udp_notify=%d, %s): %m", s,
++			       host ? host : "NULL");
++		}
+ 	} else if(n != l) {
+ 		syslog(LOG_NOTICE, "sendto() sent %d out of %d bytes", n, l);
+ 	}
+@@ -709,8 +722,14 @@
+ 	 * discovery messages SHOULD NOT be sent more than three times. */
+ 	n = sendto_schedule(s, bufr, l, 0, dest, dest_len, 250);
+ 	if(n < 0) {
+-		syslog(LOG_ERR, "sendto(udp_notify=%d, %s): %m", s,
+-		       host ? host : "NULL");
++		int prio = ssdp_sendto_err_prio(errno, ssdp_notify_last_ts,
++		                                ssdp_notify_suppressed,
++		                                ssdp_notify_windows,
++		                                "SendSSDPNotify");
++		if (prio >= 0) {
++			syslog(prio, "sendto(udp_notify=%d, %s): %m", s,
++			       host ? host : "NULL");
++		}
+ 	}
+ }
+
