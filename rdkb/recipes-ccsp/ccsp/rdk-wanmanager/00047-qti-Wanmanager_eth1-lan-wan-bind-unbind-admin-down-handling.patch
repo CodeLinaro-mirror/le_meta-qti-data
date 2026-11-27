@@ -1,0 +1,348 @@
+This patch file is from Qualcomm Technologies, Inc.
+and is provided under the following license:
+
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+
+From 96cfde7a923f809a4c37e05c77e28ec06b3da950 Mon Sep 17 00:00:00 2001
+From: Ananthu Gopalakrishna Rao <ananthug@qti.qualcomm.com>
+Date: Thu, 26 Nov 2026 09:17:22 +0530
+Subject: [PATCH] eth1-lan-wan-bind-unbind-admin-down-handling
+Signed-off-by: Ananthu Gopalakrishna Rao <ananthug@qti.qualcomm.com>
+---
+ source/WanManager/eth_lan_interface.h         |  5 +-
+ .../WanManager/eth_lan_interface_qti_extn.c   | 48 ++++++----
+ source/WanManager/wanmgr_interface_sm.c       | 45 ++++++++-
+ source/WanManager/wanmgr_network_monitor.c    | 93 ++++++++++++++++++-
+ 4 files changed, 168 insertions(+), 23 deletions(-)
+
+diff --git a/source/WanManager/eth_lan_interface.h b/source/WanManager/eth_lan_interface.h
+index a6787a4..63f7dd2 100644
+--- a/source/WanManager/eth_lan_interface.h
++++ b/source/WanManager/eth_lan_interface.h
+@@ -5,6 +5,9 @@
+ #define _ETH_LAN_INTERFACE_H_
+ #include <linux/netlink.h>
+ #include <linux/rtnetlink.h>
+-void bringup_ethernet_interface(struct nlmsghdr *nlh);
++/* Returns -1 for invalid input or missing LAN setup configuration.
++ * Returns  0 when full bringup completed
++ * Returns  1 for follow-up RTM_NEWLINK */
++int  bringup_ethernet_interface(struct nlmsghdr *nlh);
+ void teardown_ethernet_interface(struct nlmsghdr *nlh);
+ #endif
+diff --git a/source/WanManager/eth_lan_interface_qti_extn.c b/source/WanManager/eth_lan_interface_qti_extn.c
+index 7dfe8e2..1542756 100644
+--- a/source/WanManager/eth_lan_interface_qti_extn.c
++++ b/source/WanManager/eth_lan_interface_qti_extn.c
+@@ -96,7 +96,7 @@ static ANSC_STATUS get_lan_ifname(struct nlmsghdr *nlh, char *ifname, int len)
+ 
+     return ANSC_STATUS_SUCCESS;
+ }
+-void bringup_ethernet_interface(struct nlmsghdr *nlh)
++int bringup_ethernet_interface(struct nlmsghdr *nlh)
+ {
+     char ifname[IFNAMSIZ]     = {0};
+     char lan_bridge[IFNAMSIZ] = {0};
+@@ -105,29 +105,21 @@ void bringup_ethernet_interface(struct nlmsghdr *nlh)
+ 
+     if (nlh == NULL) {
+          CcspTraceError(("%s: nlh is NULL\n", __FUNCTION__));
+-         return;
++         return -1;
+     }
+     if (get_lan_ifname(nlh, ifname, sizeof(ifname)) != ANSC_STATUS_SUCCESS)
+-        return;
++        return -1;
+ 
+-    syscfg_get(NULL, "lan_vlan_enable", vlan_enable, sizeof(vlan_enable));
+-    if (strcmp(vlan_enable, "1") == 0) {
+-        CcspTraceInfo(("%s: VLAN enabled, skipping bridge add for %s\n",
+-                       __FUNCTION__, ifname));
+-        return;
+-   }
+ 
+     syscfg_get(NULL, "lan_ifname", lan_bridge, sizeof(lan_bridge));
+     if (lan_bridge[0] == '\0') {
+         CcspTraceError(("%s: lan_ifname not set in syscfg, aborting\n", __FUNCTION__));
+-        return;
++        return -1;
+     }
+-
+     if (is_iface_running(nlh) != ANSC_STATUS_SUCCESS) {
+         CcspTraceInfo(("%s: %s not running, waiting 3s before bringing up\n", __FUNCTION__, ifname));
+         sleep(3);
+         v_secure_system("ip link set %s up", ifname);
+-        return;
+     }
+ 
+     CcspTraceInfo(("%s: RTM_NEWLINK received for %s, IFF_RUNNING set\n",
+@@ -136,29 +128,53 @@ void bringup_ethernet_interface(struct nlmsghdr *nlh)
+     ret = v_secure_system("ifconfig %s 169.254.1.10", ifname);
+     if (ret != 0) {
+         CcspTraceError(("%s: ifconfig IP failed: %d\n", __FUNCTION__, ret));
+-        return;
++        return 0;
++    }
++
++    syscfg_get(NULL, "lan_vlan_enable", vlan_enable, sizeof(vlan_enable));
++    if (strcmp(vlan_enable, "1") == 0) {
++        /* This handles: vconfig add, ingress maps, MTU, unique MAC per VLAN,
++         * dummy IP assignment, bridge membership, and physical eth removal
++         * from bridge. */
++        CcspTraceInfo(("%s: VLAN enabled — calling config_vlan for %s\n", __FUNCTION__, ifname));
++        ret = v_secure_system(
++            "sh -c '. /etc/utopia/service.d/interface_functions.sh && "
++            "SYSCFG_lan_ethernet_virtual_ifnums=$(syscfg get lan_ethernet_virtual_ifnums) && "
++            "config_vlan %s'",
++            ifname);
++
++        CcspTraceInfo(("configure_vlan: v_secure_system() returned %d for interface '%s'\n", ret, ifname));
++
++        if (ret != 0) {
++            CcspTraceError(("%s: config_vlan failed for %s, ret=%d errno=%d (%s)\n", __FUNCTION__, ifname, ret, errno, strerror(errno)));
++            return 1;
++        } else {
++            CcspTraceInfo(("%s: VLAN sub-interfaces recreated for %s\n", __FUNCTION__, ifname));
++            return 0;
++        }
+     }
+ 
+    if (is_enslaved(ifname, lan_bridge) == ANSC_STATUS_SUCCESS) {
+         CcspTraceInfo(("%s: %s already in bridge %s\n",
+                        __FUNCTION__, ifname, lan_bridge));
+-        return;
++        return 0;
+     }
+ 
+     ret = v_secure_system("ip link set %s allmulticast on", ifname);
+     if (ret != 0) {
+         CcspTraceError(("%s: allmulticast failed: %d\n", __FUNCTION__, ret));
+-        return;
++        return 0;
+     }
+ 
+     ret = v_secure_system("brctl addif %s %s", lan_bridge, ifname);
+     if (ret != 0) {
+         CcspTraceError(("%s: brctl addif failed: %d\n", __FUNCTION__, ret));
+-        return;
++        return 1;
+     }
+ 
+     CcspTraceInfo(("%s: Successfully added %s to %s\n",
+                    __FUNCTION__, ifname, lan_bridge));
++    return 0;
+ }
+ 
+ void teardown_ethernet_interface(struct nlmsghdr *nlh)
+diff --git a/source/WanManager/wanmgr_interface_sm.c b/source/WanManager/wanmgr_interface_sm.c
+index 1da9a1c..58773ec 100644
+--- a/source/WanManager/wanmgr_interface_sm.c
++++ b/source/WanManager/wanmgr_interface_sm.c
+@@ -1338,6 +1338,20 @@ static int wan_deconfigIPv4onInterface(WanMgr_IfaceSM_Controller_t * pWanIfaceCt
+ 
+     DML_WAN_IFACE * pInterface = pWanIfaceCtrl->pIfaceData;
+     DML_VIRTUAL_IFACE* p_VirtIf = WanMgr_getVirtualIfaceById(pInterface->VirtIfList, pWanIfaceCtrl->VirIfIdx);
++    char parentIfName[sizeof(p_VirtIf->Name)] = {0};
++    const char *interfaceName = p_VirtIf->Name;
++    char *vlanSeparator = NULL;
++
++    if (p_VirtIf->VLAN.Enable == TRUE)
++    {
++        strlcpy(parentIfName, p_VirtIf->Name, sizeof(parentIfName));
++        vlanSeparator = strrchr(parentIfName, '.');
++        if (vlanSeparator != NULL)
++        {
++            *vlanSeparator = '\0';
++            interfaceName = parentIfName;
++        }
++    }
+ 
+ #ifdef LTE_USB_FEATURE_ENABLED
+     if( 0 != strcmp(p_VirtIf->Name, "usb0" ) )
+@@ -1346,8 +1360,8 @@ static int wan_deconfigIPv4onInterface(WanMgr_IfaceSM_Controller_t * pWanIfaceCt
+         /* Need to remove the network from the routing table by
+         * doing "ifconfig L3IfName 0.0.0.0"
+         * wanData->ipv4Data.ifname is Empty.
+-        */
+-        snprintf(cmdStr, sizeof(cmdStr), "ifconfig %s 0.0.0.0", p_VirtIf->Name);
++        * Clear the IPv4 address, using the parent device for VLAN WANs. */
++        snprintf(cmdStr, sizeof(cmdStr), "ifconfig %s 0.0.0.0", interfaceName);
+         if (WanManager_DoSystemActionWithStatus("wan_deconfigIPv4onInterface: ifconfig L3IfName 0.0.0.0", (cmdStr)) != 0)
+         {
+             CcspTraceError(("%s %d - failed to run cmd: %s", __FUNCTION__, __LINE__, cmdStr));
+@@ -1357,6 +1371,29 @@ static int wan_deconfigIPv4onInterface(WanMgr_IfaceSM_Controller_t * pWanIfaceCt
+     return ret;
+ }
+ 
++static void wanmgr_set_syscfg_wan_interface_name(const char *interfaceName, BOOL vlanEnabled)
++{
++    char physicalIfName[BUFLEN_64] = {0};
++    char *vlanSeparator = NULL;
++
++    if ((interfaceName == NULL) || (interfaceName[0] == '\0'))
++    {
++        return;
++    }
++
++    snprintf(physicalIfName, sizeof(physicalIfName), "%s", interfaceName);
++    if (vlanEnabled == TRUE)
++    {
++        vlanSeparator = strchr(physicalIfName, '.');
++        if (vlanSeparator != NULL)
++        {
++            *vlanSeparator = '\0';
++        }
++    }
++
++    syscfg_set_commit(NULL, SYSCFG_WAN_INTERFACE_NAME, physicalIfName);
++}
++
+ static int wan_setUpIPv4(WanMgr_IfaceSM_Controller_t * pWanIfaceCtrl)
+ {
+ 
+@@ -1576,7 +1613,7 @@ static int wan_setUpIPv4(WanMgr_IfaceSM_Controller_t * pWanIfaceCtrl)
+ 
+         if(p_VirtIf->IP.Ipv4Data.ifname[0] != '\0' && pInterface->IfaceType != REMOTE_IFACE && (WAN_IFACE_CONN_TYPE_COLD_STANDBY != pInterface->IfaceConnectionType))
+         {
+-            syscfg_set_commit(NULL, SYSCFG_WAN_INTERFACE_NAME, p_VirtIf->IP.Ipv4Data.ifname);
++            wanmgr_set_syscfg_wan_interface_name(p_VirtIf->IP.Ipv4Data.ifname, p_VirtIf->VLAN.Enable);
+         }
+         wanmgr_services_restart();
+         //Get WAN uptime
+@@ -1850,7 +1887,7 @@ static int wan_setUpIPv6(WanMgr_IfaceSM_Controller_t * pWanIfaceCtrl)
+         sysevent_set(sysevent_fd, sysevent_token, SYSEVENT_CURRENT_WAN_IFNAME, p_VirtIf->IP.Ipv6Data.ifname, 0);
+         if(p_VirtIf->IP.Ipv6Data.ifname[0] != '\0' && pInterface->IfaceType != REMOTE_IFACE && (WAN_IFACE_CONN_TYPE_COLD_STANDBY != pInterface->IfaceConnectionType) )
+         {
+-            syscfg_set_commit(NULL, SYSCFG_WAN_INTERFACE_NAME, p_VirtIf->IP.Ipv6Data.ifname);
++            wanmgr_set_syscfg_wan_interface_name(p_VirtIf->IP.Ipv6Data.ifname, p_VirtIf->VLAN.Enable);
+         }
+         wanmgr_services_restart();
+ 
+diff --git a/source/WanManager/wanmgr_network_monitor.c b/source/WanManager/wanmgr_network_monitor.c
+index 9fa1883..76486f5 100644
+--- a/source/WanManager/wanmgr_network_monitor.c
++++ b/source/WanManager/wanmgr_network_monitor.c
+@@ -37,6 +37,7 @@
+ #include "usb_tether_interface.h"
+ #include "wanmgr_network_monitor_extn_qti.h"
+ #include "eth_lan_interface.h"
++#include <syscfg/syscfg.h>
+ /* ---- Global Variables ------------------------------------ */
+ int sysevent_nwm_fd = -1;
+ token_t sysevent_token;
+@@ -92,6 +93,30 @@ static bool g_toggle_flag = TRUE;
+ static bool create_iptables_chain_for_stat = true;
+ uint ipv4_stat_client = 0;
+ uint ipv6_stat_client = 0;
++/* g_eth1_unbound — set true on RTM_DELLINK (physical unbind).
++ * Ensures the next RTM_NEWLINK is always treated as a bind event and
++ * bringup_ethernet_interface() is called regardless of IFF_UP state.
++ * Starts false: at boot the interface is already present, only a real
++ * RTM_DELLINK (driver unbind) should arm the bind path. */
++static bool g_eth1_unbound = false;
++static bool g_wan_interface_unbound = false;
++static char g_wan_interface_unbound_ifname[IFNAMSIZ] = {0};
++
++static bool is_configured_wan_physical_ifname(const char *ifname)
++{
++    char wan_ifname[IFNAMSIZ] = {0};
++
++    if ((ifname == NULL) || (ifname[0] == '\0') ||
++        (syscfg_get(NULL, "wan_physical_ifname", wan_ifname, sizeof(wan_ifname)) != 0))
++    {
++        return false;
++    }
++
++    return (wan_ifname[0] != '\0') &&
++           (strstr(wan_ifname, "qmapmux") == NULL) &&
++           (strcmp(wan_ifname, ifname) == 0);
++}
++
+ /* ---- Private Function Prototypes -------------------------- */
+ static void parse_rtattr(struct rtattr *tb[], int max, struct rtattr *rta, int len); // Parse the route entries
+ static ANSC_STATUS parse_addrattr(struct nlmsghdr *nlh); // Parse the interface address entries
+@@ -510,7 +535,60 @@ static void NetMonitor_ProcessNetlinkRouteMonitorFd()
+                      }
+                      else if (0 == strcmp(interface_name, "eth1"))
+                      {
+-                        bringup_ethernet_interface(nl_msgHdr);
++                        if (is_configured_wan_physical_ifname(interface_name))
++                        {
++                            if (g_wan_interface_unbound &&
++                                (strcmp(g_wan_interface_unbound_ifname, interface_name) == 0))
++                            {
++                                if (v_secure_system("ip link set dev %s up", interface_name) == 0)
++                                {
++                                    g_wan_interface_unbound = false;
++                                    g_wan_interface_unbound_ifname[0] = '\0';
++                                    CcspTraceInfo(("%s: WAN bind detected for %s; requested admin-UP\n", __FUNCTION__, interface_name));
++                                }
++                                else
++                                {
++                                    CcspTraceError(("%s: failed to bring WAN %s up after bind\n", __FUNCTION__, interface_name));
++                                }
++                            }
++                        }
++                        else if (g_eth1_unbound)
++                        {
++                            /* RTM_NEWLINK after RTM_DELLINK — physical bind.
++                             * Always call bringup regardless of IFF_UP state.
++                             * Keep g_eth1_unbound=true until bringup fully completes
++                             * (returns 0). If IFF_RUNNING is not yet set, bringup
++                             * returns 1 (pending) and the next RTM_NEWLINK will
++                             * re-enter this path to finish the setup. */
++                            CcspTraceInfo(("%s: RTM_NEWLINK eth1 — bind detected (g_eth1_unbound), calling bringup\n", __FUNCTION__));
++                            int result = bringup_ethernet_interface(nl_msgHdr);
++                            if (result == 0)
++                            {
++                                g_eth1_unbound = false;
++                                CcspTraceInfo(("%s: RTM_NEWLINK eth1 — bringup complete, clearing g_eth1_unbound\n", __FUNCTION__));
++                            }
++                            else if (result == 1)
++                            {
++                                CcspTraceInfo(("%s: eth1 bringup pending; waiting for another link event\n",
++                                               __FUNCTION__));
++                            }
++                            else
++                            {
++                                CcspTraceError(("%s: eth1 bringup failed; stopping retries for this bind\n",
++                                                __FUNCTION__));
++                                g_eth1_unbound = false;
++                            }
++                        }
++                        else if (!(ifi_msg->ifi_flags & IFF_UP))
++                        {
++                            /* IFF_UP cleared — ifconfig eth1 down, do nothing */
++                            CcspTraceInfo(("%s: RTM_NEWLINK eth1 IFF_UP cleared (admin down) — no action\n", __FUNCTION__));
++                        }
++                        else
++                        {
++                            /* ifconfig eth1 up or carrier event — no setup needed */
++                            CcspTraceInfo(("%s: RTM_NEWLINK eth1 IFF_UP set (admin up) — no action\n", __FUNCTION__));
++                        }
+                      }
+                  }
+                  break;
+@@ -541,7 +619,18 @@ static void NetMonitor_ProcessNetlinkRouteMonitorFd()
+                     }
+                     else if (0 == strcmp(interface_name, "eth1"))
+                     {
+-                        teardown_ethernet_interface(nl_msgHdr);
++                        if (is_configured_wan_physical_ifname(interface_name))
++                        {
++                            g_wan_interface_unbound = true;
++                            strlcpy(g_wan_interface_unbound_ifname, interface_name, sizeof(g_wan_interface_unbound_ifname));
++                            CcspTraceInfo(("%s: WAN %s unbound; next link registration will request admin-UP\n", __FUNCTION__, interface_name));
++                        }
++                        else
++                        {
++                            /* Physical unbind — next RTM_NEWLINK must trigger bringup */
++                            g_eth1_unbound = true;
++                            teardown_ethernet_interface(nl_msgHdr);
++                        }
+                     }
+                  }
+                  break;
+-- 
+2.34.1
