@@ -9,10 +9,7 @@ SRC_URI += "file://${ETH_SRCDIR}/cli/eth-cli"
 # Git based uris are unpacked into git/ directory
 S = "${ETH_SRCDIR}/git"
 
-inherit pkgconfig useradd
-
-USERADD_PACKAGES = "${PN}"
-USERADD_PARAM:${PN} = "--home /usr/sbin --no-create-home --shell /bin/false --user-group ethqos"
+inherit pkgconfig
 
 do_install() {
 	install -m 0755 \
