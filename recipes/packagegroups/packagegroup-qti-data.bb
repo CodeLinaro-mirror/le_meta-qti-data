@@ -42,6 +42,7 @@ RDEPENDS:packagegroup-qti-data-modem:kera = " \
     data-oss \
     data-devicetree \
     qps615 \
+    qca-nss-phy \
     ethtool \
     iperf3 \
     "
@@ -50,5 +51,11 @@ RDEPENDS:packagegroup-qti-data:remove:kalama = "datarmnet"
 
 RDEPENDS:packagegroup-qti-data:remove:qcs610-odk-64 = " \
     dataipa \
+    datarmnet \
+    "
+RDEPENDS:packagegroup-qti-data:append:sun = " \
+    data-devicetree \
+    "
+RDEPENDS:packagegroup-qti-data:remove:sun = " \
     datarmnet \
     "
