@@ -3,11 +3,11 @@ and is provided under the following license:
 
 Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
 SPDX-License-Identifier: BSD-3-Clause-Clear
-From c67ad5166ec767931924beb95301383b2b06c6dc Mon Sep 17 00:00:00 2001
+From e56f11d0deacae7176a989033c6b9c8a8843d603 Mon Sep 17 00:00:00 2001
 From: Adnan Mohamed Rias <adnanmoh@qti.qualcomm.com>
 Date: Fri, 7 Aug 2026 16:17:38 +0000
-Subject: State machine optimization
-Signed-off-by: Adnan Mohamed Rias <adnanmoh@qti.qualcomm.com>
+Subject: [PATCH] State machine optimization
+
 ---
  source/CellularManager/cellular_hal.h         |   5 +
  .../cellularmgr_cellular_apis.c               |   8 +-
@@ -64,7 +64,7 @@ index 7154195..e02aec8 100755
          if ( RETURN_OK == cellular_hal_modem_reset() )
          {
 diff --git a/source/CellularManager/cellularmgr_cellular_apis.h b/source/CellularManager/cellularmgr_cellular_apis.h
-index 10f6d58..67b859a 100755
+index 2bd0685..81ef827 100755
 --- a/source/CellularManager/cellularmgr_cellular_apis.h
 +++ b/source/CellularManager/cellularmgr_cellular_apis.h
 @@ -109,10 +109,18 @@ CELLULAR_INTERFACE_REGISTERED_SERVICE_TYPE;
@@ -118,7 +118,7 @@ index 10f6d58..67b859a 100755
  #endif
  }
 diff --git a/source/CellularManager/cellularmgr_sm.c b/source/CellularManager/cellularmgr_sm.c
-index 326e20d..6e4fc87 100755
+index cc7dd59..863f597 100755
 --- a/source/CellularManager/cellularmgr_sm.c
 +++ b/source/CellularManager/cellularmgr_sm.c
 @@ -25,6 +25,7 @@
@@ -174,7 +174,7 @@ index 326e20d..6e4fc87 100755
  #define SYSEVENT_CM_WAN_V4_IPADDR   "cellular_wan_v4_ip"
  #define SYSEVENT_CM_WAN_V4_SUBNET   "cellular_wan_v4_subnet"
  #define SYSEVENT_CM_WAN_V4_GWADDR   "cellular_wan_v4_gw"
-@@ -458,7 +468,12 @@ int CellularMgrIPReadyCBForSM( CellularIPStruct *pstIPStruct, CellularDeviceIPRe
+@@ -445,7 +455,12 @@ int CellularMgrIPReadyCBForSM( CellularIPStruct *pstIPStruct, CellularDeviceIPRe
          CcspTraceInfo(("%s WAN INTERFACE NAME NOT UPDATED BEFORE SENDING TO WAN MANAGER = %s\n", __FUNCTION__,pstIPStruct->WANIFName));
          return RETURN_ERROR;
      }
@@ -187,7 +187,7 @@ index 326e20d..6e4fc87 100755
      {
          CcspTraceError(("%s - Failed to set Interface Phy status\n", __FUNCTION__));
          return RETURN_ERROR;
-@@ -550,11 +565,11 @@ int CellularMgrGetCurrentPDPContextStatusInformation( PCELLULAR_INTERFACE_CONTEX
+@@ -537,11 +552,11 @@ int CellularMgrGetCurrentPDPContextStatusInformation( PCELLULAR_INTERFACE_CONTEX
      {
          CellularIPStruct *pstIpInfo = &gpstCellularPolicyCtrl->stIPv4Info;
  
@@ -204,7 +204,7 @@ index 326e20d..6e4fc87 100755
          pstContextProfileInfo->MtuSize = pstIpInfo->MTUSize;
      }
  
-@@ -667,7 +682,11 @@ static CellularPolicySmState_t TransitionDown( void )
+@@ -653,7 +668,11 @@ static CellularPolicySmState_t TransitionDown( void )
  
      //PhyStatus should be down
      CcspTraceInfo(("%s - Updating physical status to DOWN for this '%s' interface\n", __FUNCTION__, gpstCellularPolicyCtrl->acWANIfName));
@@ -217,7 +217,7 @@ index 326e20d..6e4fc87 100755
      {
          CcspTraceInfo(("%s %d: Failed to set PhyStatus in Interface table\n", __FUNCTION__, __LINE__));
      }
-@@ -691,7 +710,11 @@ static CellularPolicySmState_t TransitionDeactivated( void )
+@@ -677,7 +696,11 @@ static CellularPolicySmState_t TransitionDeactivated( void )
  
      //PhyStatus should be down
      CcspTraceInfo(("%s - Updating physical status to DOWN for this '%s' interface\n", __FUNCTION__, gpstCellularPolicyCtrl->acWANIfName));
@@ -229,7 +229,7 @@ index 326e20d..6e4fc87 100755
      {
          CcspTraceInfo(("%s %d: Failed to set PhyStatus in Interface table\n", __FUNCTION__, __LINE__));
      }
-@@ -720,7 +743,11 @@ static CellularPolicySmState_t TransitionDeregistered( void )
+@@ -706,7 +729,11 @@ static CellularPolicySmState_t TransitionDeregistered( void )
  {
  #ifndef HYBRID_SUPPORT
      CcspTraceInfo(("%s - Updating Physical Status for '%s' device '%s' interface, Status[%d]\n", __FUNCTION__, gpstCellularPolicyCtrl->acDeviceName, gpstCellularPolicyCtrl->acWANIfName, gpstCellularPolicyCtrl->enDeviceOpenStatus ));
@@ -242,7 +242,7 @@ index 326e20d..6e4fc87 100755
      {
          CcspTraceError(("%s - Failed to set Interface Phy status\n", __FUNCTION__));
          return RETURN_ERROR;
-@@ -1006,6 +1033,29 @@ static CellularPolicySmState_t StateDown( void )
+@@ -992,6 +1019,29 @@ static CellularPolicySmState_t StateDown( void )
          return CELLULAR_STATUS_ERROR;
      }
  
@@ -272,7 +272,7 @@ index 326e20d..6e4fc87 100755
      /*
       *  In this state Modem Device not present, Modem Offline, WAN Interface Down  
       *  Transition will happen when Modem Device detected case 
-@@ -1016,13 +1066,19 @@ static CellularPolicySmState_t StateDown( void )
+@@ -1002,13 +1052,19 @@ static CellularPolicySmState_t StateDown( void )
      if( TRUE == cellular_hal_IsModemDevicePresent( ) )
      {
          gpstCellularPolicyCtrl->enDeviceDetectionStatus = DEVICE_DETECTED;
@@ -296,7 +296,7 @@ index 326e20d..6e4fc87 100755
      if( DEVICE_DETECTED == gpstCellularPolicyCtrl->enDeviceDetectionStatus )
      {
  #ifdef CM_EXTN_SUPPORTED
-@@ -1030,7 +1086,7 @@ static CellularPolicySmState_t StateDown( void )
+@@ -1016,7 +1072,7 @@ static CellularPolicySmState_t StateDown( void )
          sem_post(&mm_sm_sync_sem);
          return CELLULAR_STATE_DEACTIVATED;
  #else
@@ -305,7 +305,7 @@ index 326e20d..6e4fc87 100755
  #endif //CM_EXTN_SUPPORTED
      }
  
-@@ -1062,13 +1118,13 @@ static CellularPolicySmState_t StateDeactivated( void )
+@@ -1048,13 +1104,13 @@ static CellularPolicySmState_t StateDeactivated( void )
      {
           TransitionDeregistered( ) ;
      }
@@ -320,15 +320,15 @@ index 326e20d..6e4fc87 100755
  #ifndef CM_EXTN_SUPPORTED
      if (( gpstCellularPolicyCtrl->enDeviceSlotSelectionStatus == DEVICE_SLOT_STATUS_SELECTING))
  #else
-@@ -1205,6 +1261,7 @@ static CellularPolicySmState_t StateRegistered( void )
+@@ -1173,6 +1229,7 @@ static CellularPolicySmState_t StateRegistered( void )
      {
          return ( TransitionDeactivated( ) );
      }
 +
  #if defined (CM_EXTN_SUPPORTED) && defined (CM_PROP_SUPPORTED)
      /* On disabling roaming in visitor network, wait until ther modem is offline (ie.. leaves registered state) */
-     if ( (gpstCellularPolicyCtrl->enRoamingEnabled == ENABLE_TO_DISABLE_TRANSITION))
-@@ -1259,7 +1316,9 @@ static CellularPolicySmState_t StateRegistered( void )
+     if (gpstCellularPolicyCtrl->enRoamingEnabled == ENABLE_TO_DISABLE_TRANSITION)
+@@ -1224,7 +1281,9 @@ static CellularPolicySmState_t StateRegistered( void )
      }
  
      if( ( DEVICE_PROFILE_STATUS_READY == gpstCellularPolicyCtrl->enDeviceProfileSelectionStatus ) &&
@@ -336,9 +336,9 @@ index 326e20d..6e4fc87 100755
          (gpstCellularPolicyCtrl->stContextProfile.stPrflCtxExtn.bConnectBackHaul == TRUE) &&
 +#endif
  #ifndef WAN_MANAGER_UNIFICATION_ENABLED
-         ( gpstCellularPolicyCtrl->bIsLoopbackMode || gpstCellularPolicyCtrl->pCmIfData->Upstream == TRUE ) &&
+         ( gpstCellularPolicyCtrl->pCmIfData->Upstream == TRUE ) &&
  #endif
-@@ -1325,6 +1384,7 @@ static CellularPolicySmState_t StateConnected( void )
+@@ -1285,6 +1344,7 @@ static CellularPolicySmState_t StateConnected( void )
      {        
          return ( TransitionDeactivated( ) );
      }
@@ -346,7 +346,7 @@ index 326e20d..6e4fc87 100755
  #ifdef CM_EXTN_SUPPORTED
      /* On disabling roaming in visitor network, wait until ther modem is offline (ie.. leaves registered state) */
      if (gpstCellularPolicyCtrl->enRoamingEnabled == ENABLE_TO_DISABLE_TRANSITION)
-@@ -1339,8 +1399,8 @@ static CellularPolicySmState_t StateConnected( void )
+@@ -1299,8 +1359,8 @@ static CellularPolicySmState_t StateConnected( void )
          }
          gpstCellularPolicyCtrl->enRoamingEnabled = DISABLED;
      }
@@ -356,7 +356,7 @@ index 326e20d..6e4fc87 100755
      if ( ( FALSE == gpstCellularPolicyCtrl->bRDKEnable ) ||
  #ifdef CM_EXTN_SUPPORTED
           (DEVICE_PROFILE_STATUS_DELETED == gpstCellularPolicyCtrl->enDeviceProfileSelectionStatus) ||
-@@ -1370,7 +1430,14 @@ static CellularPolicySmState_t StateConnected( void )
+@@ -1328,7 +1388,14 @@ static CellularPolicySmState_t StateConnected( void )
          gpstCellularPolicyCtrl->enNetworkIPv6IPReadyStatus       = DEVICE_NETWORK_IP_NOT_READY;
          gpstCellularPolicyCtrl->bIPv6NetworkStartInProgress      = FALSE;
          gpstCellularPolicyCtrl->bIPv6WaitingForPacketStatus      = FALSE;
@@ -372,7 +372,7 @@ index 326e20d..6e4fc87 100755
          return ( TransitionConnectedStopNetwork( ) );
      }
  
-@@ -1419,17 +1486,18 @@ static ANSC_STATUS CellularMgr_ControllerInit( CellularMgrSMInputStruct    *pstI
+@@ -1377,17 +1444,18 @@ static ANSC_STATUS CellularMgr_ControllerInit( CellularMgrSMInputStruct    *pstI
          gpstCellularPolicyCtrl->pCmIfData  = pstInput->pCmIfData;
          gpstCellularPolicyCtrl->pstDmlCellular = pstInput->pstDmlCellular;
  #ifdef CM_EXTN_SUPPORTED
@@ -397,7 +397,7 @@ index 326e20d..6e4fc87 100755
          retStatus = ANSC_STATUS_SUCCESS;
      }
  
-@@ -1502,7 +1570,6 @@ static void* CellularMgr_StateMachine_Thread( void *arg )
+@@ -1460,7 +1528,6 @@ static void* CellularMgr_StateMachine_Thread( void *arg )
                  }
              }
  #endif // CM_EXTN_SUPPORTED && CM_PROP_SUPPORTED
@@ -405,7 +405,7 @@ index 326e20d..6e4fc87 100755
              policy_sm_state_old = policy_sm_state;
              CellularMgrSMCheckAndSetWWANConnectionStatus( policy_sm_state );
  #ifdef CM_EXTN_SUPPORTED
-@@ -1660,7 +1727,6 @@ void dump_state_variables()
+@@ -1618,7 +1685,6 @@ void dump_state_variables()
                                                      gpstCellularPolicyCtrl->pCmIfData->Enable ));
  }
  
@@ -413,7 +413,7 @@ index 326e20d..6e4fc87 100755
  /* set_sm_roaming_init_value function */
  /**
  * @description - This API sets roaming state variable during initialization from state machine
-@@ -1775,6 +1841,79 @@ bool IsRoamingStatusConverged()
+@@ -1733,6 +1799,79 @@ bool IsRoamingStatusConverged()
  
  }
  
