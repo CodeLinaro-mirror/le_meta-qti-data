@@ -55,7 +55,7 @@ case "$1" in
         echo "dataipa:start/load" > /dev/kmsg
         # ipam/ipa_stats may use qc_anonymize_type (runtime IP log
         # anonymization); load it first where it is installed.
-        modprobe qc_anonymize > /dev/null 2>&1
+        modprobe qc_anonymize > /dev/null 2>&1 || true
         insmod $MODULE_BASE/gsim.ko > /dev/kmsg
         if [ -n "$cfg" ]; then
                 insmod $MODULE_BASE/ipam.ko ipa_cfg=$cfg > /dev/kmsg
