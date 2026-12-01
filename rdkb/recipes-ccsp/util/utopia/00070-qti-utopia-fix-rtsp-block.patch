@@ -1,0 +1,42 @@
+This patch file is from Qualcomm Technologies, Inc.
+and is provided under the following license:
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+From 7a5b9b21c5854661f739aa816fbcb522d6cc2cd9 Mon Sep 17 00:00:00 2001
+From: Sowmika S <sowms@qti.qualcomm.com>
+Date: Wed, 2 Dec 2026 12:00:34 +0000
+Subject: [PATCH] Adds a DROP rule to the lan2wan filter chain
+
+Signed-off-by: Sowmika S <sowms@qti.qualcomm.com>
+---
+ source/firewall/firewall.c | 17 ++++++++++++++++-
+ 1 file changed, 16 insertions(+), 1 deletion(-)
+
+Index: git/source/firewall/firewall.c
+===================================================================
+--- git.orig/source/firewall/firewall.c
++++ git/source/firewall/firewall.c
+@@ -12853,7 +12853,22 @@ static int prepare_subtables(FILE *raw_f
+ #endif
+ 
+    fprintf(filter_fp, ":%s - [0:0]\n", "lan2wan");
+-   
++
++#ifdef CONFIG_CCSP_RTSP_HELPER
++   {
++       char tmpbuf[2] = {'\0'};
++       int enable_rtsp = 0;
++
++       if (0 == syscfg_get(NULL, "enable_rtsp", tmpbuf, sizeof(tmpbuf))) {
++           enable_rtsp = atoi(tmpbuf);
++       }
++       if (enable_rtsp != 1) {
++              fprintf(filter_fp, "-A lan2wan -p tcp --dport 554 -m conntrack --ctstate NEW -j DROP\n");
++              fprintf(filter_fp, "-A lan2wan -p tcp --dport 8554 -m conntrack --ctstate NEW -j DROP\n");
++      }
++   }
++#endif
++
+ #ifdef CONFIG_CISCO_FEATURE_CISCOCONNECT
+    fprintf(filter_fp, ":%s - [0:0]\n", "lan2wan_dnsq_intercept"); //dns query nfqueue handler rules
+    fprintf(filter_fp, ":%s - [0:0]\n", "lan2wan_httpget_intercept"); //http nfqueue handler rules
