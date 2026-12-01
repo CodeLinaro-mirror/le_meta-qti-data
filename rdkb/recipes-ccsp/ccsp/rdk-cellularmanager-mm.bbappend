@@ -62,6 +62,7 @@ SRC_URI += " \
     file://0055-qti-rdk-cellularmanager-mm_reorder_Context_Init.patch \
     file://0056-qti-rdk-cellularmanager-mm_create-hal-lib-for-tdk.patch \
     file://0057-qti-rdk-cellularmanager-mm_SM_wait_monotonic_clock.patch \
+    file://0058-qti-rdk-cellularmanager-mm_log_correction.patch \
 "
 DEPENDS += " modemmanager libbsd libqmi "
 DEPENDS += " ${@bb.utils.contains('DISTRO_FEATURES', 'cellular_libqmi_support', ' libqrtr-glib', '', d)}"

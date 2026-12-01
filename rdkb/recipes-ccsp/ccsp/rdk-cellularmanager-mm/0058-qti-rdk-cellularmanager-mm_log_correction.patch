@@ -1,0 +1,44 @@
+This patch file is from Qualcomm Technologies, Inc.
+and is provided under the following license:
+
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+
+From df4f079bcbef226c57d148df7d95f841dd8d2137 Mon Sep 17 00:00:00 2001
+From: Amal P Mathews <amalmath@qti.qualcomm.com>
+Date: Tue, 1 Dec 2026 13:17:44 +0000
+Subject: Cellular logging corrections
+
+Signed-off-by: Amal P Mathews <amalmath@qti.qualcomm.com>
+---
+ source/CellularManager/cellularmgr_main.c | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/source/CellularManager/cellularmgr_main.c b/source/CellularManager/cellularmgr_main.c
+index f6f8265..80776de 100755
+--- a/source/CellularManager/cellularmgr_main.c
++++ b/source/CellularManager/cellularmgr_main.c
+@@ -301,7 +301,7 @@ int main(int argc, char* argv[])
+     if ( bRunAsDaemon )
+         daemonize();
+ 
+-    CcspTraceInfo(("\nAfter daemonize before signal\n"));
++    CcspTraceInfo(("After daemonize before signal\n"));
+ 
+ #ifdef INCLUDE_BREAKPAD
+     breakpad_ExceptionHandler();
+@@ -372,9 +372,9 @@ int main(int argc, char* argv[])
+         fprintf(stderr, "Cdm_Term: %s\n", Cdm_StrError(err));
+         exit(1);
+     }
+-    CcspTraceInfo(("\n Before CellularMgr_Term() \n"));
++    CcspTraceInfo(("Before CellularMgr_Term()\n"));
+     CellularMgr_Term();
+-    CcspTraceInfo(("\nExiting the main function\n"));
++    CcspTraceInfo(("Exiting the main function\n"));
+     return 0;
+ 
+ }
+-- 
+2.34.1
+
