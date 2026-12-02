@@ -68,7 +68,7 @@ define KernelPackage/$(PKG_NAME)/install
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/eth-sdk-dlkm.init $(1)/etc/init.d
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/eth-sdk-dlkm  $(1)/etc/initscripts/
 	$(INSTALL_DIR) $(1)/usr/sbin
-	$(INSTALL_BIN) $(LOCAL_CLI_SRC)/eth-cfg $(1)/usr/sbin/eth-cfg
+	$(INSTALL_BIN) $(LOCAL_CLI_SRC)/eth-ctl $(1)/usr/sbin/eth-ctl
 	$(INSTALL_BIN) $(LOCAL_CLI_SRC)/eth-qos $(1)/usr/sbin/eth-qos
 	$(INSTALL_DIR) $(1)/etc/data/eth
 	$(INSTALL_BIN) $(LOCAL_CLI_SRC)/set_eth_config $(1)/etc/data/eth/set_eth_config
