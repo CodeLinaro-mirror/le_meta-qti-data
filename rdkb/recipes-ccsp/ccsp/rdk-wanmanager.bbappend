@@ -58,6 +58,7 @@ SRC_URI += " \
     file://00044-qti-Wanmanager-skip-dibbler-client-when-slaac.patch \
     file://00046-qti-Wanmanager-threads-optimization.patch \
     file://00047-qti-Wanmanager_eth1-lan-wan-bind-unbind-admin-down-handling.patch \
+    file://00048-qti-Wanmanager_ipv6_only_mode_client_issue.patch \
 "
 
 LDFLAGS_append = " -L${STAGING_LIBDIR} -lglib-2.0 "
