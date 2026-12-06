@@ -18,9 +18,10 @@ TimeoutStopSec=20
 ExecStopPost=/bin/sh -c 'rm /var/run/data/monitor/ipacmd.pid'
 User=radio
 Group=radio
+Nice=-1
 SupplementaryGroups=diag inet
-AmbientCapabilities=CAP_NET_ADMIN CAP_SYS_NICE
-CapabilityBoundingSet=CAP_NET_ADMIN CAP_SYS_NICE
+AmbientCapabilities=CAP_NET_ADMIN
+CapabilityBoundingSet=CAP_NET_ADMIN
 
 [Install]
 WantedBy=local-fs.target
