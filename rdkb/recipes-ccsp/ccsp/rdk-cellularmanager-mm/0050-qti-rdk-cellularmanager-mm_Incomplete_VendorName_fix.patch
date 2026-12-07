@@ -1,0 +1,44 @@
+This patch file is from Qualcomm Technologies, Inc.
+and is provided under the following license:
+
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+From c3e7c3f6382040efc7cac6667e7678a2c000fbb7 Mon Sep 17 00:00:00 2001
+From: Ananyasreya P P <ananyasr@qti.qualcomm.com>
+Date: Thu, 22 Oct 2026 04:29:45 +0000
+Subject: CellularMgr_Incomplete_VendorName_Fix
+Signed-off-by: Ananyasreya P P <ananyasr@qti.qualcomm.com>
+---
+ source/CellularManager/cellular_hal.h              | 2 +-
+ source/CellularManager/cellularmgr_cellular_apis.h | 2 +-
+ 2 files changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/source/CellularManager/cellular_hal.h b/source/CellularManager/cellular_hal.h
+index b67b404..08ba411 100755
+--- a/source/CellularManager/cellular_hal.h
++++ b/source/CellularManager/cellular_hal.h
+@@ -421,7 +421,7 @@ typedef struct
+ {
+     char                          Model[20];
+     char                          HardwareRevision[20];
+-    char                          Vendor[20];
++    char                          Vendor[BUFLEN_64];
+     char                          ControlInterface[10];
+     char                          DataInterface[10];
+     char                          Imei[16];
+diff --git a/source/CellularManager/cellularmgr_cellular_apis.h b/source/CellularManager/cellularmgr_cellular_apis.h
+index 21fe3d3..af718bb 100755
+--- a/source/CellularManager/cellularmgr_cellular_apis.h
++++ b/source/CellularManager/cellularmgr_cellular_apis.h
+@@ -423,7 +423,7 @@ _CELLULAR_DML_INFO
+ #endif
+     CHAR                                   X_RDK_Model[20];
+     CHAR                                   X_RDK_HardwareRevision[20];
+-    CHAR                                   X_RDK_Vendor[20];
++    CHAR                                   X_RDK_Vendor[BUFLEN_64];
+     CHAR                                   CurrentImageVersion[128];
+     CHAR                                   FallbackImageVersion[128];
+     CHAR                                   X_RDK_ControlInterface[10];
+-- 
+2.34.1
+

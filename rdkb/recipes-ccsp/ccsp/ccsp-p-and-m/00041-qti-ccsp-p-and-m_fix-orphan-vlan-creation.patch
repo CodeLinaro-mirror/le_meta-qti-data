@@ -1,0 +1,44 @@
+This patch file is from Qualcomm Technologies, Inc.
+and is provided under the following license:
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+From c352a4ff21cc315829988e7b1f98fbdf219198ed Mon Sep 17 00:00:00 2001
+From: Sowmika S <sowms@qti.qualcomm.com>
+Date: Mon, 16 Nov 2026 11:31:15 +0000
+Subject: [PATCH] Skip unconfigured VLAN entries when rebuilding
+ lan_ethernet_virtual_ifnums
+
+Signed-off-by: Sowmika S <sowms@qti.qualcomm.com>
+---
+ source/TR-181/middle_layer_src/cosa_bridging_dml.c | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+
+Index: git/source/TR-181/middle_layer_src/cosa_bridging_dml.c
+===================================================================
+--- git.orig/source/TR-181/middle_layer_src/cosa_bridging_dml.c
++++ git/source/TR-181/middle_layer_src/cosa_bridging_dml.c
+@@ -3995,6 +3995,12 @@ VLAN_SetParamBoolValue
+     return FALSE;
+ }
+ 
++static BOOL
++_COSA_IsVlanConfigured(PCOSA_DML_BRG_VLAN_FULL pVLANEntry)
++{
++    return (pVLANEntry->Cfg.VLANID != 0);
++}
++
+ /**********************************************************************  
+ 
+     caller:     owner of this object 
+@@ -4083,6 +4089,11 @@ VLAN_SetParamIntValue
+ 
+            if (count >= MAX_LAN_VLAN_IDS) break;
+ 
++           if (!_COSA_IsVlanConfigured(pVLANEntry))
++           {
++               continue;
++           }
++
+            snprintf(tmp, sizeof(tmp), "%d", pVLANEntry->Cfg.VLANID);
+            if (buf[0] != '\0')
+            {

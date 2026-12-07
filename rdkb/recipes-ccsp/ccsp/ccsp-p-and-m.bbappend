@@ -44,6 +44,14 @@ SRC_URI += " \
               file://00033-qti-ccsp-p-and-m-lan_IP_DM_fix.patch \
               file://00034-qti-ccsp-p-and-m-eth_slaac_enablement.patch \
               file://00035-qti-ccsp-p-and-m-cpu_utilization_fix.patch \
+              file://00036-qti-ccsp-p-and-m-brlan0_v6_IP_flush_fix.patch \
+              file://00037-qti-ccsp-p-and-m-DefaultLocalIPv4SubnetRange_bootstrap_fallback.patch \
+              file://00038-qti-ccsp-p-and-m-ipInterface1-erouter0-fix.patch \
+              file://00039-qti-ccsp-p-and-m_increase-lan-vlan-limit.patch \
+              file://00040-qti-ccsp-p-and-m-EthWan_up_fix.patch \
+              file://00041-qti-ccsp-p-and-m_fix-orphan-vlan-creation.patch \
+              file://00042-qti-ccsp-p-and-m-fix-vlan-assignment-and-deassignment.patch \
+              file://00043-qti-ccsp-p-and-m_icmp_firewall_white_black_list.patch \
 "
 SECURITY_CFLAGS_remove += " -Werror=format-security -Werror=format "
 SECURITY_CFLAGS_append += " -Wno-error=format-security -Wno-error=format "

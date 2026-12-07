@@ -12,8 +12,8 @@ Subject: [PATCH] It enables correct SDX full-factory-reset behavior by adding _P
 Signed-off-by: Hanna Jose <hjose@qti.qualcomm.com>
 ---
  source-arm/TR-181/board_sbapi/cosa_dhcpv4_apis.c     | 10 ++++++++--
- .../cosa_x_cisco_com_devicecontrol_apis.c            | 13 ++++++++++++-
- 2 files changed, 20 insertions(+), 3 deletions(-)
+ .../cosa_x_cisco_com_devicecontrol_apis.c            | 20 +++++++++++++++++++-
+ 2 files changed, 27 insertions(+), 3 deletions(-)
 
 diff --git a/source-arm/TR-181/board_sbapi/cosa_dhcpv4_apis.c b/source-arm/TR-181/board_sbapi/cosa_dhcpv4_apis.c
 index bfe32a0..16ca740 100644
@@ -57,7 +57,7 @@ index 6542b0b..2e9c4b1 100644
                  {
                          unsigned int dbValue = 0;
                          FILE *pdbFile = NULL;
-@@ -2670,6 +2670,17 @@ CosaDmlDcSetFactoryReset
+@@ -2670,6 +2670,24 @@ CosaDmlDcSetFactoryReset
  	}
  	if (factory_reset_mask & FR_NONE){
  	}
@@ -70,6 +70,13 @@ index 6542b0b..2e9c4b1 100644
 +        {
 +           v_secure_system("ipa reset");
 +           v_secure_system("cp /etc/data/factory_qca-nss-ecm-config /etc/qca-nss-ecm/config");
++        }
++        // Clear MTPE (Modem Throughput Estimation) test history on cellular reset
++        if (factory_reset_mask & FR_CELL)
++        {
++           CcspTraceWarning(("FactoryReset:%d removing MTPE history\n",__LINE__));
++           v_secure_system("rm -f /data/data_qcmap/mtpe_db.csv");
++           v_secure_system("sync");
 +        }
 +#endif
  	// Delete rfc agent files & do backup logs 

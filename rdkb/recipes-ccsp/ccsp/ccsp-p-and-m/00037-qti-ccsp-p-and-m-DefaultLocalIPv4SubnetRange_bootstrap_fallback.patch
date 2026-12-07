@@ -1,0 +1,54 @@
+This patch file is from Qualcomm Technologies, Inc.
+and is provided under the following license:
+
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+
+From d1fe7edddaa9e3862ed14be4d34435bf1ddb0364 Mon Sep 17 00:00:00 2001
+From: Shiras Rahman U <shirasra@qti.qualcomm.com>
+Date: Wed, 14 Oct 2026 12:19:34 +0530
+Subject: [PATCH] DefaultLocalIPv4SubnetRange bootstrap fallback fix
+
+Add a fallback to /nvram/bootstrap.json when /opt/secure/bootstrap.json is not present, so both parameters report the same subnet mask.
+
+Signed-off-by: Shiras Rahman U <shirasra@qti.qualcomm.com>
+---
+ source-arm/TR-181/board_sbapi/cosa_deviceinfo_apis.c | 11 +++++++++--
+ 1 file changed, 9 insertions(+), 2 deletions(-)
+
+Index: git/source-arm/TR-181/board_sbapi/cosa_deviceinfo_apis.c
+===================================================================
+--- git.orig/source-arm/TR-181/board_sbapi/cosa_deviceinfo_apis.c
++++ git/source-arm/TR-181/board_sbapi/cosa_deviceinfo_apis.c
+@@ -3154,6 +3154,8 @@ CosaDmlDiUiBrandingInit
+ 		return ANSC_STATUS_FAILURE;	
+ 	}
+ 
++        char *bootstrapFile = BOOTSTRAP_INFO_FILE;
++
+ 	memset(PUiBrand, 0, sizeof(COSA_DATAMODEL_RDKB_UIBRANDING));	
+ 	if (access(BOOTSTRAP_INFO_FILE, F_OK) != 0)	
+ 	{
+@@ -3161,7 +3163,12 @@ CosaDmlDiUiBrandingInit
+         snprintf(cmd, sizeof(cmd), "cp %s %s", "/etc/partners_defaults.json", PARTNERS_INFO_FILE);
+ 		CcspTraceWarning(("%s\n",cmd));
+ 		system(cmd);*/
+-                return ANSC_STATUS_FAILURE;
++                if (access(BOOTSTRAP_INFO_FILE_BACKUP, F_OK) != 0)
++                {
++                     return ANSC_STATUS_FAILURE;
++                }
++                CcspTraceWarning(("%s-%d : %s not found, falling back to %s\n", __FUNCTION__, __LINE__, BOOTSTRAP_INFO_FILE, BOOTSTRAP_INFO_FILE_BACKUP ));
++                bootstrapFile = BOOTSTRAP_INFO_FILE_BACKUP;
+ 	}
+ 
+ #if defined (HUB4_PRODUCT_REQ)
+@@ -3183,7 +3190,7 @@ CosaDmlDiUiBrandingInit
+         }
+ #endif
+ 
+-	 fileRead = fopen( BOOTSTRAP_INFO_FILE, "r" );
++         fileRead = fopen( bootstrapFile, "r" );
+ 	 if( fileRead == NULL ) 
+ 	 {
+ 		 CcspTraceWarning(("%s-%d : Error in opening JSON file\n" , __FUNCTION__, __LINE__ ));

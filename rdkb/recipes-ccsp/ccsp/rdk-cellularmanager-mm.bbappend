@@ -16,7 +16,6 @@ SRC_URI += " \
     file://0009-qti-rdk-cellularmanager-mm_MultiAPN.patch \
     file://0010-qti-rdk-cellularmanager-mm_stats.patch \
     file://0011-qti-rdk-cellularmanager-mm_fix-PRAT-switch.patch \
-    file://0012-qti-rdk-cellularmanager-mm_loopback_mode.patch \
     file://0013-qti-rdk-cellularmanager-mm_prop_HAL_integration.patch \
     file://0014-qti-rdk-cellularmanager-mm_factory_reset.patch \
     file://0015-qti-rdk-cellularmanager-mm_ipv6_prefix_delegation.patch \
@@ -48,9 +47,21 @@ SRC_URI += " \
     file://0041-qti-rdk-cellularmanager-mm_IPPT_transition.patch \
     file://0042-qti-rdk-cellularmanager-mm_code_optimization.patch \
     file://0043-qti-rdk-cellularmanager-mm_state_roll_back_on_nw_start_failure.patch \
-    file://0044-qti-rdk-cellularmanager-bearer_connect_failure_handling.patch \
+    file://0044-qti-rdk-cellularmanager-mm_bearer_connect_failure_handling.patch \
     file://0045-qti-rdk-cellularmanager-mm_connection_signal_on_connect_failure.patch \
     file://0046-qti-rdk-cellularmanager-mm_empty_v4_for_ipv6only_pdu.patch \
+    file://0047-qti-rdk-cellularmanager-mm_TDK_refactoring.patch \
+    file://0048-qti-rdk-cellularmanager-mm_LTE_BandForce_BitMask.patch \
+    file://0049-qti-rdk-cellularmanager-mm_Incomplete_CurrentImageVersion_fix.patch \
+    file://0050-qti-rdk-cellularmanager-mm_Incomplete_VendorName_fix.patch \
+    file://0051-qti-rdk-cellularmanager-mm_uicc_iccid_dm_bug_fix.patch \
+    file://0052-qti-rdk-cellularmanager-mm_Fix_for_X_RDK_RadioEnvConditions.patch \
+    file://0053-qti-rdk-cellularmanager-mm_revert_profile_status_on_create_failure.patch \
+    file://0054-qti-rdk-cellularmanager-mm_CellularMgr_Signal_Strength_fix.patch \
+    file://0055-qti-rdk-cellularmanager-mm_reorder_Context_Init.patch \
+    file://0056-qti-rdk-cellularmanager-mm_create-hal-lib-for-tdk.patch \
+    file://0057-qti-rdk-cellularmanager-mm_SM_wait_monotonic_clock.patch \
+    file://0058-qti-rdk-cellularmanager-mm_log_correction.patch \
 "
 DEPENDS += " modemmanager libbsd libqmi "
 DEPENDS += " ${@bb.utils.contains('DISTRO_FEATURES', 'cellular_libqmi_support', ' libqrtr-glib', '', d)}"
@@ -82,7 +93,7 @@ DEPENDS += " ${@bb.utils.contains('PACKAGECONFIG', 'cm_prop_support', ' hal-cell
 LDFLAGS += " ${@bb.utils.contains('DISTRO_FEATURES', 'cellular_libqmi_support', '-lqmi-glib -lqrtr-glib', '', d)}"
 LDFLAGS += " ${@bb.utils.contains('DISTRO_FEATURES', 'rdkb_cellular_manager', '-lqmi-glib -lqrtr-glib', '', d)}"
 
-EXTRA_OECONF_append += " ${@bb.utils.contains('TDK_ENABLED', 'true', '--enable-tdk', '', d)}"
+EXTRA_OECONF_append += " ${@bb.utils.contains('TDK_ENABLED', 'true', '--enable-tdk', '--disable-tdk', d)}"
 
 do_configure:prepend() {
 

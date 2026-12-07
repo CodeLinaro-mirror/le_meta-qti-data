@@ -1,0 +1,245 @@
+This patch file is from Qualcomm Technologies, Inc.
+and is provided under the following license:
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+From 03ea5d27ed81cbbfaa086af5920063570da1d13b Mon Sep 17 00:00:00 2001
+From: Sowmika S <sowms@qti.qualcomm.com>
+Date: Tue, 20 Oct 2026 09:21:48 +0000
+Subject: [PATCH] Scales VLAN support from 2 up to 16 instances.
+
+Signed-off-by: Sowmika S <sowms@qti.qualcomm.com>
+---
+ .../middle_layer_src/cosa_bridging_dml.c      | 174 +++++++-----------
+ 1 file changed, 66 insertions(+), 108 deletions(-)
+
+Index: git/source/TR-181/middle_layer_src/cosa_bridging_dml.c
+===================================================================
+--- git.orig/source/TR-181/middle_layer_src/cosa_bridging_dml.c
++++ git/source/TR-181/middle_layer_src/cosa_bridging_dml.c
+@@ -78,6 +78,8 @@
+ #include "cosa_x_cisco_com_devicecontrol_apis.h"
+ #include "secure_wrapper.h"
+ 
++#define MAX_LAN_VLAN_IDS 16
++
+ extern ANSC_HANDLE bus_handle;
+ extern char g_Subsystem[32];
+ extern void* g_pDslhDmlAgent;
+@@ -3546,6 +3548,12 @@ VLAN_AddEntry
+ 
+     pVLAN = (PCOSA_DML_BRG_VLAN_FULL)AnscAllocateMemory(sizeof(COSA_DML_BRG_VLAN_FULL));
+ 
++    if (AnscSListQueryDepth(pListHead) >= MAX_LAN_VLAN_IDS)
++    {
++        AnscTraceFlow(("<HL> %s rejected: max %d LAN VLAN instances reached\n", __FUNCTION__, MAX_LAN_VLAN_IDS));
++        return NULL;
++    }
++
+     if ( !pVLAN )
+     {
+         return NULL;
+@@ -4032,123 +4040,67 @@ VLAN_SetParamIntValue
+     PSINGLE_LINK_ENTRY pSLinkEntry = (PSINGLE_LINK_ENTRY )NULL;
+     PCOSA_CONTEXT_LINK_OBJECT pCosaContext2  = (PCOSA_CONTEXT_LINK_OBJECT)NULL;
+     PCOSA_DML_BRG_VLANPORT_FULL pVLANPort = (PCOSA_DML_BRG_VLANPORT_FULL)NULL;
+-    char buf[16] = {0};
+-    char buf1[16] = {0};
+-    char buf2[16] = {0};
++    PSLIST_HEADER pVlanListHead = (PSLIST_HEADER )&pDmlBridge->VLANList;
++    PCOSA_DML_BRG_VLAN_FULL pVLANEntry = (PCOSA_DML_BRG_VLAN_FULL)NULL;
++    char buf[MAX_LAN_VLAN_IDS * 5 + 1] = {0};
+     char bufval[16] = {0};
+-    char *token = NULL;
+-    char *saveptr = NULL;
+-    int id1 = 0;
+-    int id2 = 0;
++    char tmp[8] = {0};
+     bool needLanRestart = 0;
+ 
+-    /* check the parameter name and set the corresponding value */
+     if (strcmp(ParamName, "VLANID") == 0)
+     {
+-        pVLAN->Cfg.prevVlanId = pVLAN->Cfg.VLANID;
+-        syscfg_get( NULL, "lan_ethernet_virtual_ifnums", buf, sizeof(buf));
++        syscfg_get(NULL, "lan_ethernet_virtual_ifnums", buf, sizeof(buf));
+         syscfg_set_commit(NULL, "lan_ethernet_prev_virtual_ifnums", buf);
+-        /* save update to backup */
+-        pVLAN->Cfg.VLANID = iValue;
++
++        pVLAN->Cfg.prevVlanId = pVLAN->Cfg.VLANID;
++        pVLAN->Cfg.VLANID     = iValue;
++
++        int count = 0;
+         pSLinkEntry = AnscSListGetFirstEntry(pListHead);
+-        while ( pSLinkEntry )
++        while (pSLinkEntry)
+         {
+             pCosaContext2 = ACCESS_COSA_CONTEXT_LINK_OBJECT(pSLinkEntry);
+-            pSLinkEntry = AnscSListGetNextEntry(pSLinkEntry);
+-            pVLANPort = (PCOSA_DML_BRG_VLANPORT_FULL)pCosaContext2->hContext;
+-            if ((pVLANPort->Cfg.VLANInsNum == pVLAN->Cfg.InstanceNumber) && (TRUE == pVLANPort->Cfg.bEnabled))
+-            {
+-                needLanRestart = 1;
+-                break;
+-            }
+-        }
+-        syscfg_get( NULL, "lan_vlan_enable", bufval, sizeof(bufval));
+-        if(0 == strcmp(buf, "1"))
+-        {
+-            //virtual_ifnums is empty
+-            memset(buf, 0, sizeof(buf));
+-            snprintf(buf, sizeof(buf), "%d", pVLAN->Cfg.VLANID);
+-            syscfg_set_commit(NULL, "lan_ethernet_virtual_ifnums", buf);
+-            if ((0 == strcmp(bufval, "1")) && (1 == needLanRestart))
+-            {
+-                v_secure_system("/etc/utopia/service.d/service_lan.sh lan-restart");
+-            }
+-            return TRUE;
+-        }
+-        token = strtok_r(buf, ",", &saveptr);
+-        if (NULL != token)
+-        {
+-            strlcpy(buf1, token, sizeof(buf1));
+-            id1 = atoi(buf1);
+-        }
+-        token = strtok_r(NULL, ",", &saveptr);
+-        if (NULL != token)
+-        {
+-            strlcpy(buf2, token, sizeof(buf2));
+-            id2 = atoi(buf2);
+-        }
++            pSLinkEntry   = AnscSListGetNextEntry(pSLinkEntry);
++            pVLANPort     = (PCOSA_DML_BRG_VLANPORT_FULL)pCosaContext2->hContext;
+ 
+-        if (strlen(buf2) > 0)
+-        {
+-            //virtual_ifnums has both values
+-            if (1 == pVLAN->Cfg.InstanceNumber)
+-            {
+-                id1 = pVLAN->Cfg.VLANID;
+-            }
+-            else
+-            {
+-                id2 = pVLAN->Cfg.VLANID;
+-            }
+-            memset(buf, 0, sizeof(buf));
+-            snprintf(buf, sizeof(buf), "%d,%d",id1,id2);
+-        }
+-        else
+-        {
+-            //virtual_ifnums has only one value
+-            if (1 == pVLAN->Cfg.InstanceNumber)
+-            {
+-                //virtual_ifnums has instance2 vlanid. new vlan id to be set for instance1
+-                if (id1 != pVLAN->Cfg.prevVlanId)
+-                {
+-                    id2 = id1;
+-                    id1 = pVLAN->Cfg.VLANID;
+-                    memset(buf, 0, sizeof(buf));
+-                    snprintf(buf, sizeof(buf), "%d,%d",id1,id2);
+-                }
+-                //virtual_ifnums has instance1 vlanid. new vlan id also to be set for instance1
+-                else
+-                {
+-                    id1 = pVLAN->Cfg.VLANID;
+-                    memset(buf, 0, sizeof(buf));
+-                    snprintf(buf, sizeof(buf), "%d",id1);
+-                }
+-            }
+-            else
+-            {
+-                //virtual_ifnums has instance1 vlanid. new vlan id to be set for instance2
+-                if (id1 != pVLAN->Cfg.prevVlanId)
+-                {
+-                    id2 = pVLAN->Cfg.VLANID;
+-                    memset(buf, 0, sizeof(buf));
+-                    snprintf(buf, sizeof(buf), "%d,%d",id1,id2);
+-                }
+-                //virtual_ifnums has instance2 vlanid. new vlan id also to be set for instance2
+-                else
+-                {
+-                    id1 = pVLAN->Cfg.VLANID;
+-                    memset(buf, 0, sizeof(buf));
+-                    snprintf(buf, sizeof(buf), "%d",id1);
+-                }
+-            }
+-        }
+-        syscfg_set_commit(NULL, "lan_ethernet_virtual_ifnums", buf);
+-        if ((0 == strcmp(bufval, "1")) && (1 == needLanRestart))
+-        {
+-            v_secure_system("/etc/utopia/service.d/service_lan.sh lan-restart");
+-        }
++            if ((pVLANPort->Cfg.VLANInsNum == pVLAN->Cfg.InstanceNumber) &&
++                           (TRUE == pVLANPort->Cfg.bEnabled))
++           {
++               needLanRestart = 1;
++               break;
++           }
++       }
++
++       syscfg_get(NULL, "lan_vlan_enable", bufval, sizeof(bufval));
++
++       memset(buf, 0, sizeof(buf));
++       pSLinkEntry = AnscSListGetFirstEntry(pVlanListHead);
++       while (pSLinkEntry)
++       {
++           pCosaContext2 = ACCESS_COSA_CONTEXT_LINK_OBJECT(pSLinkEntry);
++           pSLinkEntry   = AnscSListGetNextEntry(pSLinkEntry);
++           pVLANEntry    = (PCOSA_DML_BRG_VLAN_FULL)pCosaContext2->hContext;
++
++           if (count >= MAX_LAN_VLAN_IDS) break;
++
++           snprintf(tmp, sizeof(tmp), "%d", pVLANEntry->Cfg.VLANID);
++           if (buf[0] != '\0')
++           {
++               strlcat(buf, ",", sizeof(buf));
++           }
++           strlcat(buf, tmp, sizeof(buf));
++           count++;
++       }
++
++       syscfg_set_commit(NULL, "lan_ethernet_virtual_ifnums", buf);
++
++       if ((0 == strcmp(bufval, "1")) && (1 == needLanRestart))
++       {
++           v_secure_system("/etc/utopia/service.d/service_lan.sh lan-restart");
++       }
+ 
+-        return TRUE;
+-    }
++       return TRUE;
++   }
+ 
+ 
+     /* CcspTraceWarning(("Unsupported parameter '%s'\n", ParamName)); */
+@@ -4627,6 +4579,12 @@ VLANPort_AddEntry
+ 
+     pVLANPort = (PCOSA_DML_BRG_VLANPORT_FULL)AnscAllocateMemory(sizeof(COSA_DML_BRG_VLANPORT_FULL));
+ 
++    if (AnscSListQueryDepth(pListHead) >= MAX_LAN_VLAN_IDS)
++    {
++        AnscTraceFlow(("<HL> %s rejected: max %d LAN VLANPort instances reached\n", __FUNCTION__, MAX_LAN_VLAN_IDS));
++        return NULL;
++    }
++
+     if ( !pVLANPort )
+     {
+         return NULL;
+@@ -4728,7 +4686,7 @@ VLANPort_DelEntry
+     PSLIST_HEADER                   pListHead       = (PSLIST_HEADER            )&pDmlBridge->VLANPortList;
+     PCOSA_CONTEXT_LINK_OBJECT       pCosaContext2   = (PCOSA_CONTEXT_LINK_OBJECT)hInstance;
+     PCOSA_DML_BRG_VLANPORT_FULL     pVLANPort       = (PCOSA_DML_BRG_VLANPORT_FULL)pCosaContext2->hContext;
+-    char buf[16] = {0};
++    char buf[MAX_LAN_VLAN_IDS * 5 + 1] = {0};
+     char bufval[16] = {0};
+     char *pos = NULL;
+     int len = 0;
+@@ -5102,7 +5060,7 @@ VLANPort_SetParamBoolValue
+     PCOSA_CONTEXT_LINK_OBJECT pCosaContext3  = (PCOSA_CONTEXT_LINK_OBJECT)NULL;
+     PCOSA_DML_BRG_VLAN_FULL pVLAN = (PCOSA_DML_BRG_VLAN_FULL)NULL;
+     PCOSA_DML_BRG_VLANPORT_FULL pVLANPort3 = (PCOSA_DML_BRG_VLANPORT_FULL)NULL;
+-    char buf[16] = {0};
++    char buf[MAX_LAN_VLAN_IDS * 5 + 1] = {0};
+     char bufval[16] = {0};
+     char lanVlanEnable[16] = {0};
+     char *pos = NULL;

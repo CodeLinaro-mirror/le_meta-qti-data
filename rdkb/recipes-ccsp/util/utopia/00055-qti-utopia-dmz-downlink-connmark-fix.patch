@@ -1,0 +1,119 @@
+This patch file is from Qualcomm Technologies, Inc.
+and is provided under the following license:
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+From 9821256e19c2835f161b9424e699f5d4b726641a Mon Sep 17 00:00:00 2001
+From: Sowmika S <sowms@qti.qualcomm.com>
+Date: Wed, 28 Oct 2026 00:38:26 +0000
+Subject: [PATCH] Fix IPv6 DMZ downlink traffic being dropped when an Uplink
+ Blacklist firewall rule is active
+
+Signed-off-by: Sowmika S <sowms@qti.qualcomm.com>
+---
+ source/firewall/firewall.c      | 17 +++++++++++++----
+ source/firewall/firewall_ipv6.c | 17 +++++++++++++----
+ 2 files changed, 26 insertions(+), 8 deletions(-)
+
+Index: git/source/firewall/firewall.c
+===================================================================
+--- git.orig/source/firewall/firewall.c
++++ git/source/firewall/firewall.c
+@@ -3279,6 +3279,13 @@ static int do_x_qcomrule_firewall(FILE*
+             char firewall_rule_type[MAX_QUERY]={0};
+             rc = syscfg_get(NULL, "firewall_rule_type", firewall_rule_type, sizeof(firewall_rule_type));
+             v_secure_system("echo 0 > /proc/sys/net/netfilter/nf_conntrack_tcp_loose");
++            if (direction[0] != '\0' && strncasecmp(direction, "Uplink", strlen("Uplink")) == 0 &&
++                (strcmp(protocol, "tcp") == 0 || strcmp(protocol, "udp") == 0 || strcmp(protocol, "tcp_udp") == 0))
++            {
++               strlcat(rule, " -m conntrack --ctstate NEW", sizeof(rule));
++               if (strcmp(protocol, "tcp_udp") == 0)
++                    strlcat(rule_udp, " -m conntrack --ctstate NEW", sizeof(rule_udp));
++            }
+             strlcat(rule, " -j CONNMARK --set-mark 53", sizeof(rule));  // Adding connmark 53 to rule
+             if(strcmp(protocol, "tcp_udp") == 0)
+                 strlcat(rule_udp, " -j CONNMARK --set-mark 53", sizeof(rule_udp));
+@@ -3296,7 +3303,8 @@ static int do_x_qcomrule_firewall(FILE*
+             }
+             if (direction[0] != '\0'&& strncasecmp(direction, "Uplink", strlen("Uplink")) == 0)
+             {
+-                snprintf(iptables_cmd, sizeof(iptables_cmd),"iptables -t mangle -D FORWARD -o %s %s",current_wan_ifname, rule);
++                snprintf(iptables_cmd, sizeof(iptables_cmd),"iptables -t mangle -D FORWARD -i %s -o %s %s",lan_ifname,
++  current_wan_ifname, rule);
+             }
+             system(iptables_cmd);  // Execute the delete command
+ 
+@@ -3315,7 +3323,8 @@ static int do_x_qcomrule_firewall(FILE*
+ 
+                 if (direction[0] != '\0'&& strncasecmp(direction, "Uplink", strlen("Uplink")) == 0)
+                 {
+-                    snprintf(iptables_cmd, sizeof(iptables_cmd),"iptables -t mangle -D FORWARD -o %s %s",current_wan_ifname, rule_udp);
++                    snprintf(iptables_cmd, sizeof(iptables_cmd),"iptables -t mangle -D FORWARD -i %s -o %s %s",lan_ifname,
++  current_wan_ifname, rule_udp);
+                 }
+                 system(iptables_cmd);
+             }
+@@ -3354,9 +3363,9 @@ static int do_x_qcomrule_firewall(FILE*
+                 // Add FORWARD marking rule to handle UL
+                 if (direction[0] != '\0' && strncasecmp(direction, "Uplink", strlen("Uplink")) == 0)
+                 {
+-                    fprintf(mangle_fp, "-I FORWARD -o %s %s\n", current_wan_ifname, rule);
++                    fprintf(mangle_fp, "-I FORWARD -i %s -o %s %s\n", lan_ifname, current_wan_ifname, rule);
+                     if(strcmp(protocol, "tcp_udp") == 0)
+-                        fprintf(mangle_fp, "-I FORWARD -o %s %s\n", current_wan_ifname, rule_udp);
++                        fprintf(mangle_fp, "-I FORWARD -i %s -o %s %s\n", lan_ifname, current_wan_ifname, rule_udp);
+                 }
+                 /* Conntrack deletion moved to flush_xqcomrule_conntrack_entries()
+                  * which is called after iptables-restore completes. */
+Index: git/source/firewall/firewall_ipv6.c
+===================================================================
+--- git.orig/source/firewall/firewall_ipv6.c
++++ git/source/firewall/firewall_ipv6.c
+@@ -2175,6 +2175,13 @@ int do_x_qcomrule_firewall_v6(FILE* mang
+             char firewall_rule_type[MAX_QUERY]={0};
+             rc = syscfg_get(NULL, "firewall_rule_type", firewall_rule_type, sizeof(firewall_rule_type));
+             v_secure_system("echo 0 > /proc/sys/net/netfilter/nf_conntrack_tcp_loose");
++            if (direction[0] != '\0' && strncasecmp(direction, "Uplink", strlen("Uplink")) == 0 &&
++                (strcmp(protocol, "tcp") == 0 || strcmp(protocol, "udp") == 0 || strcmp(protocol, "tcp_udp") == 0))
++            {
++                strlcat(rule, " -m conntrack --ctstate NEW", sizeof(rule));
++                if (strcmp(protocol, "tcp_udp") == 0)
++                    strlcat(rule_udp, " -m conntrack --ctstate NEW", sizeof(rule_udp));
++            }
+             // Adding connmark 53 to rule
+             strlcat(rule, " -j CONNMARK --set-mark 53", sizeof(rule));
+             // Adding connmark 53 to rule for tcp_udp
+@@ -2184,7 +2191,8 @@ int do_x_qcomrule_firewall_v6(FILE* mang
+                 // Delete rule using ip6tables command
+                 if (direction[0] != '\0' && strncasecmp(direction, "Uplink", strlen("Uplink")) == 0)
+                 {
+-                    snprintf(iptables_cmd, sizeof(iptables_cmd),"ip6tables -t mangle -D FORWARD -o %s %s",current_wan_ifname, rule);
++                    snprintf(iptables_cmd, sizeof(iptables_cmd),"ip6tables -t mangle -D FORWARD -i %s -o %s %s",lan_ifname,
++  current_wan_ifname, rule);
+                 }
+                 else if (direction[0] != '\0' && strncasecmp(direction, "Downlink", strlen("Downlink")) == 0)
+                 {
+@@ -2195,7 +2203,8 @@ int do_x_qcomrule_firewall_v6(FILE* mang
+                     strlcpy(iptables_cmd, "", sizeof(iptables_cmd));  // deleting the contents of iptables_cmd array for executing it for udp rule.
+                     if (direction[0] != '\0' && strncasecmp(direction, "Uplink", strlen("Uplink")) == 0)
+                     {
+-                        snprintf(iptables_cmd, sizeof(iptables_cmd),"ip6tables -t mangle -D FORWARD -o %s %s",current_wan_ifname, rule_udp);
++                        snprintf(iptables_cmd, sizeof(iptables_cmd),"ip6tables -t mangle -D FORWARD -i %s -o %s %s",lan_ifname,
++  current_wan_ifname, rule_udp);
+                     }
+                     else if (direction[0] != '\0' && strncasecmp(direction, "Downlink", strlen("Downlink")) == 0)
+                     {
+@@ -2221,12 +2230,12 @@ int do_x_qcomrule_firewall_v6(FILE* mang
+             else {
+                 // Add FORWARD marking rule to mangle file to handle UL and PREROUTING marking rule to handle DL
+                 if (direction[0] != '\0' && strncasecmp(direction, "Uplink", strlen("Uplink")) == 0)
+-                    fprintf(mangle_fp, "-I FORWARD -o %s %s\n", current_wan_ifname, rule);
++                    fprintf(mangle_fp, "-I FORWARD -i %s -o %s %s\n", lan_ifname, current_wan_ifname, rule);
+                 else if (direction[0] != '\0' && strncasecmp(direction, "Downlink", strlen("Downlink")) == 0)
+                     fprintf(mangle_fp, "-I PREROUTING -i %s %s\n", current_wan_ifname, rule);
+                 if(strcmp(protocol, "tcp_udp") == 0){
+                     if (direction[0] != '\0' && strncasecmp(direction, "Uplink", strlen("Uplink")) == 0)
+-                        fprintf(mangle_fp, "-I FORWARD -o %s %s\n", current_wan_ifname, rule_udp);
++                        fprintf(mangle_fp, "-I FORWARD -i %s -o %s %s\n", lan_ifname, current_wan_ifname, rule_udp);
+                     else if (direction[0] != '\0' && strncasecmp(direction, "Downlink", strlen("Downlink")) == 0)
+                         fprintf(mangle_fp, "-I PREROUTING -i %s %s\n", current_wan_ifname, rule_udp);
+ 	         }

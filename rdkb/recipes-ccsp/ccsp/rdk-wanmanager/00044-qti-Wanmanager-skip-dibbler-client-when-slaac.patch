@@ -1,0 +1,49 @@
+This patch file is from Qualcomm Technologies, Inc.
+and is provided under the following license:
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+
+From f78f09bd47bd7fe6c1ef091cf096065baef542f0 Mon Sep 17 00:00:00 2001
+From: Bhargava Prasad <bharpras@qti.qualcomm.com>
+Date: Wed, 4 Nov 2026 12:34:44 +0000
+Subject: [PATCH] Block dibbler-client from starting when eth_wan_slaac flag is set to "1" 
+
+Signed-off-by: Bhargava Prasad <bharpras@qti.qualcomm.com>
+---
+ source/WanManager/wanmgr_interface_sm.c | 2 +-
+ source/WanManager/wanmgr_net_utils.c    | 9 +++++++++
+ 2 files changed, 10 insertions(+), 1 deletion(-)
+
+Index: git/source/WanManager/wanmgr_net_utils.c
+===================================================================
+--- git.orig/source/WanManager/wanmgr_net_utils.c
++++ git/source/WanManager/wanmgr_net_utils.c
+@@ -520,6 +520,15 @@ int WanManager_StartDhcpv6Client(DML_VIR
+         WanManager_send_and_receive_rs(pVirtIf);
+     }
+ 
++    char ethSlaac[BUFLEN_8] = {0};
++    syscfg_get(NULL, "ethwan_slaac_enable", ethSlaac, sizeof(ethSlaac));
++    if ('1' == ethSlaac[0])
++    {
++        pVirtIf->IP.Dhcp6cStatus = DHCPC_DISABLED;
++        pVirtIf->IP.Dhcp6cPid = -1;
++        return -1;
++    }
++
+ #if  defined( FEATURE_RDKB_DHCP_MANAGER )
+     char dmlName[256] = {0};
+     WanMgr_SubscribeDhcpClientEvents(pVirtIf->IP.DHCPv6Iface);
+Index: git/source/WanManager/wanmgr_interface_sm.c
+===================================================================
+--- git.orig/source/WanManager/wanmgr_interface_sm.c
++++ git/source/WanManager/wanmgr_interface_sm.c
+@@ -3274,7 +3274,7 @@ static eWanState_t wan_transition_ipv6_d
+     else
+     {
+ 
+-        if((p_VirtIf->IP.Dhcp6cStatus != DHCPC_STARTED) && ((p_VirtIf->IP.IPv6Source == DML_WAN_IP_SOURCE_DHCP) || (p_VirtIf->IP.IPv6Source == DML_WAN_IP_SOURCE_SLAAC)) )
++        if((p_VirtIf->IP.Dhcp6cStatus != DHCPC_STARTED) && (p_VirtIf->IP.Dhcp6cStatus != DHCPC_DISABLED) && ((p_VirtIf->IP.IPv6Source == DML_WAN_IP_SOURCE_DHCP) || (p_VirtIf->IP.IPv6Source == DML_WAN_IP_SOURCE_SLAAC)) )
+         {
+             /* Start DHCPv6 Client */
+             CcspTraceInfo(("%s %d - Starting dibbler-client on interface %s \n", __FUNCTION__, __LINE__, p_VirtIf->Name));

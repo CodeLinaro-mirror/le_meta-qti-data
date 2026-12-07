@@ -1,0 +1,78 @@
+This patch file is from Qualcomm Technologies, Inc.
+and is provided under the following license:
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+
+From 142da530562112945fc7daffef67f4f471d6cb78 Mon Sep 17 00:00:00 2001
+From: Bhargava Prasad <bharpras@qti.qualcomm.com>
+Date: Wed, 4 Nov 2026 11:54:06 +0000
+Subject: [PATCH] Block dibbler-client from starting when eth_wan_slaac is set to "1"
+
+Signed-off-by: Bhargava Prasad <bharpras@qti.qualcomm.com>
+---
+ .../init/service.d/service_dhcpv6_client_arm.sh        |  7 +++++--
+ source/service_dhcpv6_client/service_dhcpv6_client.c   | 10 +++++++---
+ 2 files changed, 12 insertions(+), 5 deletions(-)
+
+Index: git/source/scripts/init/service.d/service_dhcpv6_client_arm.sh
+===================================================================
+--- git.orig/source/scripts/init/service.d/service_dhcpv6_client_arm.sh
++++ git/source/scripts/init/service.d/service_dhcpv6_client_arm.sh
+@@ -120,6 +120,7 @@ service_start()
+    elif [ ! -f $DHCPV6_PID_FILE ]
+    then
+    		mkdir -p /tmp/.dibbler-info
++   		Eth_slaac_Enabled=`syscfg get ethwan_slaac_enable`
+ 	  	if [ ! -f $DHCP6C_PROGRESS_FILE ]
+ 		then
+ 			touch $DHCP6C_PROGRESS_FILE
+@@ -129,9 +130,11 @@ service_start()
+ 				echo_t "SERVICE_DHCP6C : dhcp6c PID is `cat $DHCPV6_PID_FILE`"
+ 			else
+ 				if [ "$BOX_TYPE" != "echo" ]; then
+-					echo_t "SERVICE_DHCP6C : Starting dibbler client"
+ 					sh /lib/rdk/dibbler-init.sh
+-					$DHCPV6_BINARY start
++					if [ "$Eth_slaac_Enabled" != "1" ]; then
++						echo_t "SERVICE_DHCP6C : Starting dibbler client"
++						$DHCPV6_BINARY start
++					fi
+ 				else
+ 					echo_t "SERVICE_DHCP6C : boxtype is echo, dont start dibbler process here..."
+ 				fi
+Index: git/source/service_dhcpv6_client/service_dhcpv6_client.c
+===================================================================
+--- git.orig/source/service_dhcpv6_client/service_dhcpv6_client.c
++++ git/source/service_dhcpv6_client/service_dhcpv6_client.c
+@@ -159,7 +159,7 @@ void dhcpv6_client_service_start ()
+ 
+     char l_cLastErouterMode[BUFF_LEN_8] = {0}, l_cWanLinkStatus[BUFF_LEN_16] = {0}, l_cWanIfname[BUFF_LEN_16] = {0},
+          l_cBridgeMode[BUFF_LEN_16] = {0}, l_cWanState[BUFF_LEN_16] = {0}, l_cDibblerEnable[BUFF_LEN_16] = {0},
+-         l_cPhylinkWanState[BUFF_LEN_16] = {0};
++         l_cPhylinkWanState[BUFF_LEN_16] = {0}, l_cEthSlaac[BUFF_LEN_8] = {0};
+ 
+     if(0 != mkdir(DIBBLER_DEBUG_DIR, 0777))
+     {
+@@ -168,6 +168,7 @@ void dhcpv6_client_service_start ()
+ 
+     syscfg_get(NULL, "last_erouter_mode", l_cLastErouterMode, sizeof(l_cLastErouterMode));
+     syscfg_get(NULL, "dibbler_client_enable_v2", l_cDibblerEnable, sizeof(l_cDibblerEnable));
++    syscfg_get(NULL, "ethwan_slaac_enable", l_cEthSlaac, sizeof(l_cEthSlaac));
+     sysevent_get(g_iSyseventfd, g_tSysevent_token, "current_ipv4_link_state", l_cPhylinkWanState, sizeof(l_cPhylinkWanState));
+     sysevent_get(g_iSyseventfd, g_tSysevent_token, "wan_ifname", l_cWanIfname, sizeof(l_cWanIfname));
+     sysevent_get(g_iSyseventfd, g_tSysevent_token, "phylink_wan_state", l_cWanLinkStatus, sizeof(l_cWanLinkStatus));
+@@ -261,9 +262,12 @@ void dhcpv6_client_service_start ()
+             {
+                 fprintf(stderr, "SERVICE_DHCP6C : Failed to create %s Directory\n",DIBBLER_INFO_DIR);
+             }
+-            fprintf(stderr, "SERVICE_DHCP6C : Starting dibbler client\n");
+             v_secure_system("sh /lib/rdk/dibbler-init.sh");
+-            v_secure_system("%s start",DHCPV6_BINARY);
++            if (strncmp(l_cEthSlaac, "1", 1))
++            {
++              v_secure_system("%s start",DHCPV6_BINARY);
++              fprintf(stderr, "SERVICE_DHCP6C : Starting dibbler client\n");
++            }
+ #endif
+             close(fd);
+             remove_file(DHCP6C_PROGRESS_FILE);

@@ -33,6 +33,8 @@ MAKE_OPTS:= \
 define Build/Compile
 	if [ "$(BOARD)" = "echo" ]; then \
 		$(MAKE) -C $(PKG_BUILD_DIR) dtbs; \
+	elif [ "$(BOARD)" = "sdx85" ]; then \
+		$(MAKE) -C $(PKG_BUILD_DIR) dtbs; \
 	fi
 endef
 

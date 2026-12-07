@@ -1,4 +1,4 @@
-From 70c64b06527a54e46081b325887c8b27f88dc371 Mon Sep 17 00:00:00 2001
+From 2f4a93cde160ea1faeb2e25ebd63caf21bca6e15 Mon Sep 17 00:00:00 2001
 From: HuaWen CHEN <huawenc@qti.qualcomm.com>
 Date: Tue, 16 Jun 2026 17:37:58 +0800
 Subject: [PATCH] Port: modemmanager add support address reconfig
@@ -30,10 +30,10 @@ Signed-off-by: HuaWen CHEN <huawenc@qti.qualcomm.com>
  4 files changed, 502 insertions(+), 43 deletions(-)
 
 diff --git a/src/mm-base-bearer.c b/src/mm-base-bearer.c
-index 23aba2bc..c6b57da1 100644
+index 4cfce570..6a8ad80e 100644
 --- a/src/mm-base-bearer.c
 +++ b/src/mm-base-bearer.c
-@@ -513,6 +513,34 @@ bearer_run_dispatcher_scripts (MMBaseBearer *self,
+@@ -514,6 +514,34 @@ bearer_run_dispatcher_scripts (MMBaseBearer *self,
  
  /*****************************************************************************/
  
@@ -84,7 +84,7 @@ index 336b4442..96cb52b9 100644
  #define mm_base_bearer_report_connection_status(self, status) mm_base_bearer_report_connection_status_detailed (self, status, NULL)
  
 diff --git a/src/mm-bearer-qmi.c b/src/mm-bearer-qmi.c
-index 779656ef..f05d27fc 100644
+index d2d8fc5b..4716772e 100644
 --- a/src/mm-bearer-qmi.c
 +++ b/src/mm-bearer-qmi.c
 @@ -66,6 +66,8 @@ struct _MMBearerQmiPrivate {
@@ -95,8 +95,8 @@ index 779656ef..f05d27fc 100644
 +    gboolean ipv6_reconfiguration_ongoing;
  
      GList *pco_list;
- 
-@@ -472,6 +474,8 @@ static void cleanup_event_report_unsolicited_events (MMBearerQmi *self,
+ };
+@@ -467,6 +469,8 @@ static void cleanup_event_report_unsolicited_events (MMBearerQmi *self,
                                                       QmiClientWds *client,
                                                       guint *indication_id);
  
@@ -105,7 +105,7 @@ index 779656ef..f05d27fc 100644
  typedef enum {
      CONNECT_STEP_FIRST,
      CONNECT_STEP_LOAD_PROFILE_SETTINGS,
-@@ -702,14 +706,30 @@ extended_ip_config_indication_received (QmiClientWds                           *
+@@ -695,14 +699,30 @@ extended_ip_config_indication_received (QmiClientWds                           *
  {
      QmiWdsRequestedSettings mask;
      g_autofree gchar *mask_str = NULL;
@@ -136,7 +136,7 @@ index 779656ef..f05d27fc 100644
  }
  /*****************************************************************************/
  
-@@ -1369,6 +1389,371 @@ build_start_network_input (ConnectContext *ctx)
+@@ -1362,6 +1382,371 @@ build_start_network_input (ConnectContext *ctx)
      return input;
  }
  
@@ -508,7 +508,7 @@ index 779656ef..f05d27fc 100644
  static void
  packet_service_status_indication_cb (QmiClientWds *client,
                                       QmiIndicationWdsPacketServiceStatusOutput *output,
-@@ -1376,61 +1761,85 @@ packet_service_status_indication_cb (QmiClientWds *client,
+@@ -1369,61 +1754,85 @@ packet_service_status_indication_cb (QmiClientWds *client,
  {
      QmiWdsConnectionStatus connection_status;
      MMBearerStatus         bearer_status;
@@ -668,3 +668,4 @@ index d75773f5..cbe1cd0d 100644
      MMBearerQmiPrivate *priv;
 -- 
 2.34.1
+

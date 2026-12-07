@@ -1,15 +1,26 @@
 From ed131f2dfcd6d873c505831d86f6b57b2b1258c6 Mon Sep 17 00:00:00 2001
 From: Adnan Mohamed Rias <adnanmoh@qti.qualcomm.com>
 Date: Fri, 15 May 2026 08:42:56 +0000
-Subject: [PATCH 3/3] Modem_is_not_found_bugfix
+Subject: [PATCH] Modem_is_not_found_bugfix
+
+Keep storage-dependent probe timers for modem discovery.
+
+This product supports only the built-in qcom-soc modem. Use a 500 ms
+minimum port aggregation window in the eMMC branch without checking
+the device UID. Preserve the 3000 ms NAND minimum wait and the
+existing minimum and extra probing windows.
+
+Log the selected timers for boot-time verification.
+
 Signed-off-by: Adnan Mohamed Rias <adnanmoh@qti.qualcomm.com>
+Signed-off-by: Ruixuan Gu <ruixgu@qti.qualcomm.com>
 ---
- src/mm-plugin-manager.c | 70 +++++++++++++++++++++++++++++++----------
+ src/mm-plugin-manager.c | 77 +++++++++++++++++++++++++++++++++++++++----------
  src/mm-plugin.h         |  8 +++++
- 2 files changed, 62 insertions(+), 16 deletions(-)
+ 2 files changed, 69 insertions(+), 16 deletions(-)
 
 diff --git a/src/mm-plugin-manager.c b/src/mm-plugin-manager.c
-index b461ebac..bd37b786 100644
+index b461ebac..d6698491 100644
 --- a/src/mm-plugin-manager.c
 +++ b/src/mm-plugin-manager.c
 @@ -708,22 +708,30 @@ port_context_new (MMPluginManager *self,
@@ -17,7 +28,7 @@ index b461ebac..bd37b786 100644
  
  /* Time to wait for ports to appear before starting to probe the first one */
 -#define MIN_WAIT_TIME_MSECS 2000
-+#define MIN_WAIT_TIME_MSECS 3000
++#define MIN_WAIT_TIME_MSECS 500
 +#define NAND_MIN_WAIT_TIME_MSECS 3000
  
  /* Time to wait for other ports to appear once the first port is exposed
@@ -57,17 +68,24 @@ index b461ebac..bd37b786 100644
                                                             (GSourceFunc) device_context_extra_probing_time_elapsed,
                                                             device_context);
  
-@@ -1391,6 +1400,9 @@ device_context_run (MMPluginManager     *self,
+@@ -1391,6 +1400,16 @@ device_context_run (MMPluginManager     *self,
      g_assert (!device_context->min_probing_time_id);
      g_assert (!device_context->extra_probing_time_id);
  
 +    /*this function used to update probe timer values in the g_stMMProbeTimer structure*/
 +    mm_plugin_manager_qrtr_update_timer();
 +
++    mm_obj_dbg (self,
++                "task %s: probe timers: min-wait=%dms, min-probing=%dms, extra-probing=%dms",
++                device_context->name,
++                g_stMMProbeTimer.minWaitTimeMsec,
++                g_stMMProbeTimer.minProbingTimeMsec,
++                g_stMMProbeTimer.extraProbingTimeMsec);
++
      /* Connect to device port grabbed/released notifications from the device */
      device_context->grabbed_id = g_signal_connect_swapped (device_context->device,
                                                             MM_DEVICE_PORT_GRABBED,
-@@ -1402,21 +1414,21 @@ device_context_run (MMPluginManager     *self,
+@@ -1402,21 +1421,21 @@ device_context_run (MMPluginManager     *self,
                                                              device_context);
  
      /* Set the initial waiting timeout. We don't want to probe any port before
@@ -100,7 +118,7 @@ index b461ebac..bd37b786 100644
                                                           (GSourceFunc) device_context_min_probing_time_elapsed,
                                                           device_context);
  
-@@ -2071,3 +2083,29 @@ mm_plugin_manager_class_init (MMPluginManagerClass *manager_class)
+@@ -2071,3 +2090,29 @@ mm_plugin_manager_class_init (MMPluginManagerClass *manager_class)
                                MM_TYPE_FILTER,
                                G_PARAM_READWRITE | G_PARAM_CONSTRUCT_ONLY));
  }
@@ -151,4 +169,3 @@ index 1c071383..af54c963 100644
  
 -- 
 2.34.1
-

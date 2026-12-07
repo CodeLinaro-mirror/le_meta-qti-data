@@ -1,0 +1,35 @@
+This patch file is from Qualcomm Technologies, Inc.
+and is provided under the following license:
+
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+
+From 902d1f87849e6668df03fd0de89d07c4ab969dea Mon Sep 17 00:00:00 2001
+From: Hanna Jose <hjose@qti.qualcomm.com>
+Date: Thu, 29 Oct 2026 05:43:37 +0000
+Subject: [PATCH] fix-for-delay-in-firewall-restart
+
+Signed-off-by: Hanna Jose <hjose@qti.qualcomm.com>
+---
+ source/firewall/firewall.c | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/source/firewall/firewall.c b/source/firewall/firewall.c
+index ab1f5d1..51a1420 100644
+--- a/source/firewall/firewall.c
++++ b/source/firewall/firewall.c
+@@ -17098,4 +17098,5 @@ ANSC_STATUS RdkBus_GetParamValues(
+ bool IsHotspotActive()
+ {
++#if !defined(_PLATFORM_SDX_)
+     char acTmpReturnValue[BUFLEN_256] = { 0 };
+ 
+@@ -17136,4 +17137,5 @@ bool IsHotspotActive()
+     }
+ 
++#endif
+     return false;
+ }
+-- 
+2.34.1
+

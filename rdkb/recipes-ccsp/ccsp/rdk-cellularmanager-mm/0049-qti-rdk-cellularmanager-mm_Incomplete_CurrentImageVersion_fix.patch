@@ -1,0 +1,44 @@
+This patch file is from Qualcomm Technologies, Inc.
+and is provided under the following license:
+
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+From 3979f0ca2b6302ff20a49be042b60c626f9f73bb Mon Sep 17 00:00:00 2001
+From: Ananyasreya P P <ananyasr@qti.qualcomm.com>
+Date: Tue, 20 Oct 2026 09:35:10 +0000
+Subject: CellularMgr_Incomplete_CurrentImageVersion_fix
+Signed-off-by: Ananyasreya P P <ananyasr@qti.qualcomm.com>
+---
+ source/CellularManager/cellular_hal.h         | 2 +-
+ source/CellularManager/cellular_hal_mm_apis.h | 2 +-
+ 2 files changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/source/CellularManager/cellular_hal.h b/source/CellularManager/cellular_hal.h
+index 99682af..b67b404 100755
+--- a/source/CellularManager/cellular_hal.h
++++ b/source/CellularManager/cellular_hal.h
+@@ -425,7 +425,7 @@ typedef struct
+     char                          ControlInterface[10];
+     char                          DataInterface[10];
+     char                          Imei[16];
+-    char                          CurrentImageVersion[26];
++    char                          CurrentImageVersion[BUFLEN_128];
+     char                          Msisdn[20];
+     char                          NetPort[10];
+ }CellularDeviceInfoStruct;
+diff --git a/source/CellularManager/cellular_hal_mm_apis.h b/source/CellularManager/cellular_hal_mm_apis.h
+index daabbe5..709fc1c 100755
+--- a/source/CellularManager/cellular_hal_mm_apis.h
++++ b/source/CellularManager/cellular_hal_mm_apis.h
+@@ -221,7 +221,7 @@ _DEVICE_MANAGEMENT
+     CHAR                          ControlInterface[32];
+     CHAR                          DataInterface[32];
+     CHAR                          Imei[64];
+-    CHAR                          CurrentImageVersion[32];
++    CHAR                          CurrentImageVersion[BUFLEN_128];
+     CHAR                          Msisdn[64];
+     CHAR                          NetPort[32];
+ }
+-- 
+2.34.1
+

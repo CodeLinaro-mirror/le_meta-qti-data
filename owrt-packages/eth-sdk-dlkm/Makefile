@@ -45,7 +45,7 @@ MAKE_OPTS := \
 	M="$(PKG_BUILD_DIR)" BOARD="$(BOARD)"
 
 define Build/Compile
-  if [ "$(BOARD)" = "echo" ]; then \
+  if [ "$(BOARD)" = "echo" ] || [ "$(BOARD)" = "sdx85" ]; then \
       $(KERNEL_MAKE) -C "$(LINUX_DIR)" $(MAKE_OPTS)  modules; \
   fi
 endef
@@ -68,9 +68,10 @@ define KernelPackage/$(PKG_NAME)/install
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/eth-sdk-dlkm.init $(1)/etc/init.d
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/eth-sdk-dlkm  $(1)/etc/initscripts/
 	$(INSTALL_DIR) $(1)/usr/sbin
-	$(INSTALL_BIN) $(LOCAL_CLI_SRC)/eth-cfg $(1)/usr/sbin/eth-cfg
+	$(INSTALL_BIN) $(LOCAL_CLI_SRC)/eth-ctl $(1)/usr/sbin/eth-ctl
+	$(INSTALL_BIN) $(LOCAL_CLI_SRC)/eth-qos $(1)/usr/sbin/eth-qos
 	$(INSTALL_DIR) $(1)/etc/data/eth
-	$(INSTALL_BIN) $(LOCAL_CLI_SRC)/set_eth_perf $(1)/etc/data/eth/set_eth_perf
+	$(INSTALL_BIN) $(LOCAL_CLI_SRC)/set_eth_config $(1)/etc/data/eth/set_eth_config
 endef
 
 $(eval $(call KernelPackage,$(PKG_NAME)))

@@ -41,6 +41,9 @@ define Build/Compile
   if [ "$(BOARD)" = "echo" ]; then \
       $(KERNEL_MAKE) -C "$(LINUX_DIR)" $(MAKE_OPTS) modules; \
       $(KERNEL_MAKE) -C "$(LINUX_DIR)" M="$(PKG_BUILD_DIR)/stats_mgr" KBUILD_EXTRA_SYMBOLS="$(PKG_BUILD_DIR)/Module.symvers" modules; \
+  elif [ "$(BOARD)" = "sdx85" ]; then \
+      $(KERNEL_MAKE) -C "$(LINUX_DIR)" $(MAKE_OPTS) modules; \
+      $(KERNEL_MAKE) -C "$(LINUX_DIR)" M="$(PKG_BUILD_DIR)/stats_mgr" KBUILD_EXTRA_SYMBOLS="$(PKG_BUILD_DIR)/Module.symvers" modules; \
   else \
       $(MAKE) -C "$(LINUX_DIR)" $(MAKE_OPTS) modules; \
       $(MAKE) -C "$(LINUX_DIR)" M="$(PKG_BUILD_DIR)/stats_mgr" KBUILD_EXTRA_SYMBOLS="$(PKG_BUILD_DIR)/Module.symvers" modules; \

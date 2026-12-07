@@ -1,0 +1,43 @@
+This patch file is from Qualcomm Technologies, Inc.
+and is provided under the following license:
+
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+
+From b6a2b285e91e6d8a32cba906d8655b7714e60d7a Mon Sep 17 00:00:00 2001
+From: Amal P Mathews <amalmath@qti.qualcomm.com>
+Date: Mon, 23 Nov 2026 14:30:08 +0000
+Subject: [PATCH] Made changes to initialize gContextMaps before rbus registration
+
+  Call Context_Init() before registerGeneratedDataElements() in
+  cellularmgr_Init(), so the context maps exist before any rbus handler can run.
+
+Signed-off-by: Amal P Mathews <amalmath@qti.qualcomm.com>
+---
+ source/TR-181/middle_layer_src/cellularmgr_rbus_dml.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/source/TR-181/middle_layer_src/cellularmgr_rbus_dml.c b/source/TR-181/middle_layer_src/cellularmgr_rbus_dml.c
+index 49abd28..b6c5cad 100755
+--- a/source/TR-181/middle_layer_src/cellularmgr_rbus_dml.c
++++ b/source/TR-181/middle_layer_src/cellularmgr_rbus_dml.c
+@@ -126,6 +126,7 @@ rbusError_t cellularmgr_Init()
+         CcspTraceError(("%s-%d : rbus open failed\n",__FUNCTION__, __LINE__));
+         return rc;
+     }
++    Context_Init();
+     rc = registerGeneratedDataElements(rbusHandle);
+     if(rc != RBUS_ERROR_SUCCESS)
+     {
+@@ -133,7 +134,6 @@ rbusError_t cellularmgr_Init()
+         rbus_close(rbusHandle);
+         return rc;
+     }
+-    Context_Init();
+     gBusHandle = rbusHandle;
+ 
+     /* Subscribe to WanManager IP.Mode value-change events.
+-- 
+2.34.1
+
+

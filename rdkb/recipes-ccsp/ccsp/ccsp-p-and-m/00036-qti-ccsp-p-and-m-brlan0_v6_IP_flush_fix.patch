@@ -1,0 +1,31 @@
+This patch file is from Qualcomm Technologies, Inc.
+are provided under the following license:
+
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+
+From 48de763dc1257b9a0c6dee9cbea5782157fae832 Mon Sep 17 00:00:00 2001
+From: SANKETH GOPAL <sankgopa@qti.qualcomm.com>
+Date: Fri, 16 Oct 2026 04:22:36 +0000
+Subject: [PATCH] Brlan0 IPv6 flush fix when vlan lan is enabled
+
+Signed-off-by: Sanketh Gopal <sankgopa@qti.qualcomm.com>
+---
+ source-arm/TR-181/board_sbapi/cosa_dhcpv6_apis_ext.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/source-arm/TR-181/board_sbapi/cosa_dhcpv6_apis_ext.c b/source-arm/TR-181/board_sbapi/cosa_dhcpv6_apis_ext.c
+index d32d19c..5d800b6 100644
+--- a/source-arm/TR-181/board_sbapi/cosa_dhcpv6_apis_ext.c
++++ b/source-arm/TR-181/board_sbapi/cosa_dhcpv6_apis_ext.c
+@@ -271,6 +271,7 @@ void ipv6_ethwan_slaac(char* Ifname)
+          if (dhcpv6_assign_global_ip(v6pre, "brlan0", globalIP7) == 0)
+          {
+              v_secure_system("sysevent set lan_ipaddr_v6 %s",globalIP7);
++             commonSyseventSet("lan_prefix_v6", "64");
+              commonSyseventSet("lan_prefix_set", globalIP7);
+              commonSyseventSet("ipv6_nameserver", globalIP7);
+              fp2 = v_secure_popen("r","cat /proc/sys/net/ipv6/conf/%s/temp_valid_lft",Ifname);
+-- 
+2.34.1
+

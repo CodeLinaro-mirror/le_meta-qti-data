@@ -1,0 +1,68 @@
+This patch file is from Qualcomm Technologies, Inc.
+and is provided under the following license:
+
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+
+From d1f6dd22a7555acedfad5e1afa00fc4bb27c43f1 Mon Sep 17 00:00:00 2001
+From: Mourin Prasad B M <mourinpr@qti.qualcomm.com>
+Date: Tue, 20 Oct 2026 05:25:18 +0000
+Subject: [PATCH] CPU usage spike fix
+
+[Issue description]: pipe command used in the script creates a subshell acting like a duplicate process is responsible for cpu usage spike
+
+[Fix description]: replaced pipe command with process substitution
+
+Signed-off-by: Mourin Prasad B M <mourinpr@qti.qualcomm.com>
+---
+ conf/rbus_log_capture.sh | 22 +++++++++++-----------
+ 1 file changed, 11 insertions(+), 11 deletions(-)
+
+diff --git a/conf/rbus_log_capture.sh b/conf/rbus_log_capture.sh
+index 3272974..f77548d 100644
+--- a/conf/rbus_log_capture.sh
++++ b/conf/rbus_log_capture.sh
+@@ -1,29 +1,29 @@
+ RBUS_LOG_FILE="/rdklogs/logs/rtrouted.log"
+ LAST_RBUS_LOG_TIME="/tmp/lastrtroutedlogtime"
+-current_time=0
+-lastsync_time=0
++
+ loop=1
++current_time=$(date +%s)
++lastsync_time=$current_time
+ 
+ while [ $loop -eq 1 ]
+ do
+    current_time=$(date +%s)
+    if [ -f "$LAST_RBUS_LOG_TIME" ];then
+-        lastsync_time=`cat $LAST_RBUS_LOG_TIME`
++      lastsync_time=$(cat $LAST_RBUS_LOG_TIME)
+    fi
+-   difference_time=$(( current_time - lastsync_time ))
+-   lastsync_time=$current_time
+    echo "$current_time" > $LAST_RBUS_LOG_TIME
+-   #Keep appending to the existing file
+-   nice -n 19 journalctl -q -o cat -u rbus --since "${difference_time} sec ago" | while IFS= read -r log_line
++   fallback_ts=$(date -u '+%y%m%d-%H:%M:%S.000000')
++   # Keep appending to the existing file.
++   while IFS= read -r log_line
+    do
+       case "$log_line" in
+          [0-9][0-9][0-9][0-9][0-9][0-9]-[0-9][0-9]:[0-9][0-9]:[0-9][0-9].[0-9][0-9][0-9][0-9][0-9][0-9]\ *)
+-            echo "$log_line" >> ${RBUS_LOG_FILE}
++            echo "$log_line"
+             ;;
+          *)
+-            echo "$(date -u '+%y%m%d-%H:%M:%S.000000') $log_line" >> ${RBUS_LOG_FILE}
++            echo "$fallback_ts $log_line"
+             ;;
+       esac
+-   done
++   done < <(nice -n 19 journalctl -q -o cat -u rbus --since "@${lastsync_time}") >> ${RBUS_LOG_FILE}
+    sleep 10
+-done;
++done
+--
+2.34.1
+

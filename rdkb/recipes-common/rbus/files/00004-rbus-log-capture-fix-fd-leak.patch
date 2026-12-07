@@ -1,0 +1,55 @@
+This patch file is from Qualcomm Technologies, Inc.
+and is provided under the following license:
+
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+
+From ca8ae51142fa2e9254fe830cbb2a99828ce06372 Mon Sep 17 00:00:00 2001
+From: Alan Wong <alanwong@qti.qualcomm.com>
+Date: Wed, 11 Nov 2026 00:36:52 +0000
+Subject: [PATCH] rbus_log_capture: fix fd leak causing rbus_log.service exit
+ every ~3h
+
+[Issue description]: rbus_log.service exits with status=1/FAILURE roughly
+every 3 hours with no error output and is restarted by systemd. The
+process substitution "done < <(journalctl ...)" added for the CPU spike
+fix leaks one pipe fd per 10s loop under busybox ash (/bin/sh), which
+never closes the process-substitution fd. After ~2.9h the shell reaches
+RLIMIT_NOFILE (1024); the next redirection fails to save fds (EMFILE)
+and ash exits silently with status 1.
+
+[Fix description]: Read journalctl output through a regular pipeline
+again ("journalctl ... | while read ...; done >> file"). The pipeline
+subshell exits each iteration so no fds accumulate. The CPU usage
+improvements of the previous fix (fallback timestamp computed once per
+iteration, single redirect of the loop output) are kept.
+
+Signed-off-by: Alan Wong <alanwong@qti.qualcomm.com>
+---
+ conf/rbus_log_capture.sh | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/conf/rbus_log_capture.sh b/conf/rbus_log_capture.sh
+index f77548d..72c42d3 100644
+--- a/conf/rbus_log_capture.sh
++++ b/conf/rbus_log_capture.sh
+@@ -14,7 +14,7 @@ do
+    echo "$current_time" > $LAST_RBUS_LOG_TIME
+    fallback_ts=$(date -u '+%y%m%d-%H:%M:%S.000000')
+    # Keep appending to the existing file.
+-   while IFS= read -r log_line
++   nice -n 19 journalctl -q -o cat -u rbus --since "@${lastsync_time}" | while IFS= read -r log_line
+    do
+       case "$log_line" in
+          [0-9][0-9][0-9][0-9][0-9][0-9]-[0-9][0-9]:[0-9][0-9]:[0-9][0-9].[0-9][0-9][0-9][0-9][0-9][0-9]\ *)
+@@ -24,6 +24,6 @@ do
+             echo "$fallback_ts $log_line"
+             ;;
+       esac
+-   done < <(nice -n 19 journalctl -q -o cat -u rbus --since "@${lastsync_time}") >> ${RBUS_LOG_FILE}
++   done >> ${RBUS_LOG_FILE}
+    sleep 10
+ done
+-- 
+2.34.1
+

@@ -1,0 +1,37 @@
+From 7ac71faad4ada513b4a96220970cf201841c3570 Mon Sep 17 00:00:00 2001
+From: Ananyasreya P P <ananyasr@qti.qualcomm.com>
+Date: Tue, 29 Sep 2026 11:36:55 +0530
+Subject: ModemManager signal object access optimization
+Signed-off-by: Ananyasreya P P <ananyasr@qti.qualcomm.com>
+---
+ libmm-glib/mm-helpers.h | 7 ++++---
+ 1 file changed, 4 insertions(+), 3 deletions(-)
+
+diff --git a/libmm-glib/mm-helpers.h b/libmm-glib/mm-helpers.h
+index e056ff86..5a32e02f 100644
+--- a/libmm-glib/mm-helpers.h
++++ b/libmm-glib/mm-helpers.h
+@@ -123,7 +123,8 @@
+     {                                                                                  \
+         g_autoptr(GVariant) variant = NULL;                                            \
+                                                                                        \
+-        g_clear_object (&self->priv->property_name);                                   \
++        if(self->priv->property_name)                                                  \
++            g_clear_object (&self->priv->property_name);                               \
+                                                                                        \
+         variant = mm_gdbus_##type##_dup_##property_name (MM_GDBUS_##TYPE (self));      \
+         if (!variant)                                                                  \
+@@ -139,8 +140,8 @@
+         g_autoptr(GVariant) variant = NULL;                                                     \
+         g_autoptr(GError)   inner_error = NULL;                                                 \
+                                                                                                 \
+-        g_clear_object (&self->priv->property_name);                                            \
+-                                                                                                \
++        if(self->priv->property_name)                                                           \
++            g_clear_object (&self->priv->property_name);                                        \
+         variant = mm_gdbus_##type##_dup_##property_name (MM_GDBUS_##TYPE (self));               \
+         if (!variant)                                                                           \
+             return;                                                                             \
+-- 
+2.34.1
+

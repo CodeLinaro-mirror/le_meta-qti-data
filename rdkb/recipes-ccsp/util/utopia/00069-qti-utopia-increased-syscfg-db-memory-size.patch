@@ -1,0 +1,67 @@
+This patch file is from Qualcomm Technologies, Inc. and is provided under the following license:
+
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+
+From 5486cc0db409c89caa05f1a406467d470a728962 Mon Sep 17 00:00:00 2001
+From: B Saravanan <saravb@qti.qualcomm.com>
+Date: Wed, 25 Nov 2026 08:19:28 +0530
+Subject: [PATCH] Increased the syscfg memory size
+
+[Description]: Fix for firewall rule deletion after adding 128 rules and router factory reset
+
+Signed-off-by: Saravanan B <saravb@qti.qualcomm.com>
+---
+ source/include/syscfg/syscfg.h | 4 ++--
+ source/syscfg/lib/syscfg.h     | 4 ++--
+ source/syscfg/lib/syscfg_lib.h | 4 ++--
+ 3 files changed, 6 insertions(+), 6 deletions(-)
+
+Index: git/source/include/syscfg/syscfg.h
+===================================================================
+--- git.orig/source/include/syscfg/syscfg.h
++++ git/source/include/syscfg/syscfg.h
+@@ -38,7 +38,7 @@
+ 
+ #include <stddef.h>
+ 
+-#define SYSCFG_SZ (100 * 1024)
++#define SYSCFG_SZ (320 * 1024)
+ 
+ #define ERR_INVALID_PARAM     -1
+ #define ERR_NOT_INITIALIZED   -2
+Index: git/source/syscfg/lib/syscfg.h
+===================================================================
+--- git.orig/source/syscfg/lib/syscfg.h
++++ git/source/syscfg/lib/syscfg.h
+@@ -38,7 +38,7 @@
+ 
+ #include <stddef.h>
+ 
+-#define SYSCFG_SZ (100 * 1024)
++#define SYSCFG_SZ (320 * 1024)
+ 
+ #define ERR_INVALID_PARAM     -1
+ #define ERR_NOT_INITIALIZED   -2
+Index: git/source/syscfg/lib/syscfg_lib.h
+===================================================================
+--- git.orig/source/syscfg/lib/syscfg_lib.h
++++ git/source/syscfg/lib/syscfg_lib.h
+@@ -61,7 +61,7 @@
+ #ifdef PAGE_SIZE
+ #define SYSCFG_SHM_SIZE      (64*PAGE_SIZE)
+ #else
+-#define SYSCFG_SHM_SIZE      (64*getpagesize())
++#define SYSCFG_SHM_SIZE      (82 * getpagesize()) //335,872 bytes (~328 KB) - Kernel page size is 4 kB
+ #endif
+ 
+ #define SYSCFG_STORE_PATH_SZ  128
+@@ -69,7 +69,7 @@
+ /*
+  * Note: values of DEFAULT_MAX_FILE_SZ and SYSCFG_SZ should match.
+  */
+-#define DEFAULT_MAX_FILE_SZ   (100 * 1024)
++#define DEFAULT_MAX_FILE_SZ   (320 * 1024)
+ 
+ #define LOG_FILE "/rdklogs/logs/Consolelog.txt.0"
+ 

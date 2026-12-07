@@ -1,0 +1,41 @@
+This patch file is from Qualcomm Technologies, Inc.
+and is provided under the following license:
+
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+
+From c7606077744a7735da0a9a064351cf5400ece5c5 Mon Sep 17 00:00:00 2001
+From: Amirthavarshini N <amirthav@qti.qualcomm.com>
+Date: Mon, 23 Nov 2026 10:03:45 +0000
+Subject: [PATCH] qti-rdk-logger-rtmessage-direct-file-logging
+
+Signed-off-by: Amirthavarshini N <amirthav@qti.qualcomm.com>
+---
+ rdkb_log4crc | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/rdkb_log4crc b/rdkb_log4crc
+index 1f17fb3..1333579 100644
+--- a/rdkb_log4crc
++++ b/rdkb_log4crc
+@@ -74,4 +74,5 @@
+     <rollingpolicy name="CM_rollingpolicy" type="sizewin" maxsize="2097152" maxnum="2"/>
+     <rollingpolicy name="CR_rollingpolicy" type="sizewin" maxsize="2097152" maxnum="2"/>
++    <rollingpolicy name="RTMESSAGE_rollingpolicy" type="sizewin" maxsize="2097152" maxnum="2"/>
+     <rollingpolicy name="Harvester_rollingpolicy" type="sizewin" maxsize="2097152" maxnum="2"/>
+     <rollingpolicy name="RM_rollingpolicy" type="sizewin" maxsize="2097152" maxnum="2"/>
+@@ -172,4 +173,5 @@
+
+     <appender name="TR69rollingfileappender" type="rollingfile" logdir="/rdklogs/logs/" prefix="TR69log.txt" layout="comcast_dated" rollingpolicy="TR69_rollingpolicy"/>
++    <appender name="RTMESSAGErollingfileappender" type="rollingfile" logdir="/rdklogs/logs/" prefix="rtrouted.log" layout="comcast_dated" rollingpolicy="RTMESSAGE_rollingpolicy"/>
+     <appender name="MWOrollingfileappender" type="rollingfile" logdir="/rdklogs/logs/" prefix="MWO.log" layout="comcast_dated" rollingpolicy="MWO_rollingpolicy"/>
+     <appender name="WEBPArollingfileappender" type="rollingfile" logdir="/rdklogs/logs/" prefix="WEBPAlog.txt" layout="comcast_dated" rollingpolicy="WEBPA_rollingpolicy"/>
+@@ -354,5 +356,5 @@
+     <category name="LOG.RDK.AKER" priority="info" appender="AKERrollingfileappender"/>
+     <category name="LOG.RDK.PARODUS" priority="info" appender="PARODUSrollingfileappender"/>
+-    <category name="LOG.RDK.RTMESSAGE" appender="stdout"/>
++    <category name="LOG.RDK.RTMESSAGE" appender="RTMESSAGErollingfileappender"/>
+     <category name="LOG.RDK.GWPROVETHWAN" priority="info" appender="GWPROVETHWANrollingfileappender"/>
+     <category name="LOG.RDK.GWPROVGPONWAN" priority="info" appender="GWPROVGPONWANrollingfileappender"/>
+--
+2.34.1

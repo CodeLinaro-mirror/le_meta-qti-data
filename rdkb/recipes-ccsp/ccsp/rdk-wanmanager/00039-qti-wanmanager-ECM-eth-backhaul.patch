@@ -1,0 +1,178 @@
+This patch file is from Qualcomm Technologies, Inc.
+and is provided under the following license:
+
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+
+From: Ramanasarvesh Sadula<ramanasa@qti.qualcomm.com>
+Date: Thu, 08 Oct 2026 10:11:30 +0530
+Subject: [PATCH] qti: WanManager: ECM Ethernet backhaul support
+
+Extend ECM per-IP stats to support Ethernet (eth1) and VLAN (eth1.x)
+backhaul types. Previously only WWAN (qmapmux) was supported.
+
+- registerECMBackhaulType: accept ifname parameter so the ECM kernel
+  module receives the actual interface name ("eth1" or "eth1.10")
+  enabling it to differentiate ETHERNET vs VLAN backhaul type.
+- Add flushECMStats(): writes FLUSH_ALL to ECM stats sysfs node to
+  atomically clear host stats, LAN/IPPT prefixes and bh_type on
+  backhaul disconnect, replacing the legacy unregister+reset sequence.
+- wanmgr_interface_sm.c: call resetECMStats() before registering new
+  backhaul on IPv4 UP; use flushECMStats() on IPv4/IPv6 DOWN instead
+  of unregisterECMBackhaulType()+resetECMStats().
+Signed-off-by: Ramanasarvesh Sadula <ramanasa@qti.qualcomm.com>
+---
+
+--- git.orig/source/WanManager/wanmgr_network_monitor_extn_qti.h
++++ git/source/WanManager/wanmgr_network_monitor_extn_qti.h
+@@ -39,10 +39,11 @@
+ } backhaul_type_t;
+ 
+ backhaul_type_t getBackhaulType(void);
+-void registerECMBackhaulType(backhaul_type_t bh_type);
++void registerECMBackhaulType(backhaul_type_t bh_type, const char *ifname);
+ void ECM_RegisterIPv4Prefix(void);
+ void ECM_RegisterIPv6Prefix(const char *site_prefix);
+ void resetECMStats(void);
++void flushECMStats(void);
+ void unregisterECMBackhaulType(void);
+ 
+ #endif /* _WANMGR_NETWORK_MONITOR_EXTN_QTI_H_ */
+--- git.orig/source/WanManager/wanmgr_network_monitor_extn_qti.c
++++ git/source/WanManager/wanmgr_network_monitor_extn_qti.c
+@@ -138,10 +138,11 @@
+     return type;
+ }
+ 
+-void registerECMBackhaulType(backhaul_type_t bh_type)
++void registerECMBackhaulType(backhaul_type_t bh_type, const char *ifname)
+ {
+     int ret = 0;
+     char _ecm_path[256];
++    const char *bh_str = NULL;
+ 
+     if (bh_type != BACKHAUL_TYPE_WWAN && bh_type != BACKHAUL_TYPE_ETHERNET) {
+         DBG_MONITOR_PRINT("[%s:%d] Backhaul type %s - skipping ECM registration\n",
+@@ -153,18 +154,33 @@
+                           __FUNCTION__, __LINE__);
+         return;
+     }
++
++    /*
++     * For WWAN use "wwan". For ETH/VLAN pass actual ifname (e.g. "eth1" or
++     * "eth1.10") so the ECM kernel module can set ETHERNET vs VLAN iface type.
++     */
++    if (bh_type == BACKHAUL_TYPE_WWAN) {
++        bh_str = "wwan";
++    } else {
++        if (!ifname || strlen(ifname) == 0) {
++            DBG_MONITOR_PRINT("[%s:%d] ifname is empty for ETHERNET backhaul, skipping\n",
++                              __FUNCTION__, __LINE__);
++            return;
++        }
++        bh_str = ifname;
++    }
++
+     snprintf(_ecm_path, sizeof(_ecm_path), "%s/interface_type", ECM_SYSFS_PATH);
+     {
+         FILE *_fp = fopen(_ecm_path, "w");
+-        ret = _fp ? (fprintf(_fp, "bh_type %s \n", backhaul_type_to_string(bh_type)) > 0 ? (fclose(_fp), 0) : (fclose(_fp), -1)) : -1;
++        ret = _fp ? (fprintf(_fp, "bh_type %s\n", bh_str) > 0 ? (fclose(_fp), 0) : (fclose(_fp), -1)) : -1;
+     }
+     if (ret != 0) {
+-        DBG_MONITOR_PRINT("[%s:%d] Failed to register ECM backhaul type %s, ret=%d errno=%d (%s)\n",
+-                          __FUNCTION__, __LINE__, backhaul_type_to_string(bh_type), ret, errno, strerror(errno));
++        DBG_MONITOR_PRINT("[%s:%d] Failed to register ECM bh_type %s, ret=%d errno=%d (%s)\n",
++                          __FUNCTION__, __LINE__, bh_str, ret, errno, strerror(errno));
+         return;
+     }
+-    DBG_MONITOR_PRINT("[%s:%d] ECM: Registered %s backhaul type\n",
+-                      __FUNCTION__, __LINE__, backhaul_type_to_string(bh_type));
++    DBG_MONITOR_PRINT("[%s:%d] ECM: Registered bh_type=%s\n", __FUNCTION__, __LINE__, bh_str);
+ }
+ 
+ static ANSC_STATUS registerECMLANPrefixes(void)
+@@ -246,9 +262,11 @@
+ 
+ static ANSC_STATUS initializeECMForPacketStats(void)
+ {
++    char wan_ifname[64] = {0};
+     backhaul_type_t bh_type = getBackhaulType();
++    syscfg_get(NULL, "wan_physical_ifname", wan_ifname, sizeof(wan_ifname));
+     if (bh_type != BACKHAUL_TYPE_UNKNOWN)
+-        registerECMBackhaulType(bh_type);
++        registerECMBackhaulType(bh_type, wan_ifname);
+     if (ANSC_STATUS_SUCCESS != registerECMLANPrefixes())
+         DBG_MONITOR_PRINT("[%s:%d] Failed to register ECM LAN prefixes\n",
+                           __FUNCTION__, __LINE__);
+@@ -360,6 +378,28 @@
+     DBG_MONITOR_PRINT("[%s:%d] ECM: Reset all stats\n", __FUNCTION__, __LINE__);
+ }
+ 
++void flushECMStats(void)
++{
++    int ret = 0;
++    char _ecm_path[256];
++
++    if (ANSC_STATUS_SUCCESS != isECMModuleLoaded()) {
++        DBG_MONITOR_PRINT("[%s:%d] ECM module not loaded\n", __FUNCTION__, __LINE__);
++        return;
++    }
++    snprintf(_ecm_path, sizeof(_ecm_path), "%s/stats", ECM_SYSFS_PATH);
++    {
++        FILE *_fp = fopen(_ecm_path, "w");
++        ret = _fp ? (fprintf(_fp, "FLUSH_ALL\n") > 0 ? (fclose(_fp), 0) : (fclose(_fp), -1)) : -1;
++    }
++    if (ret != 0) {
++        DBG_MONITOR_PRINT("[%s:%d] Failed to flush ECM stats, ret=%d\n",
++                          __FUNCTION__, __LINE__, ret);
++        return;
++    }
++    DBG_MONITOR_PRINT("[%s:%d] ECM: Flushed all stats, prefixes and bh_type\n", __FUNCTION__, __LINE__);
++}
++
+ void unregisterECMBackhaulType(void)
+ {
+     int ret = 0;
+--- git.orig/source/WanManager/wanmgr_interface_sm.c
++++ git/source/WanManager/wanmgr_interface_sm.c
+@@ -2836,7 +2836,8 @@
+     /* ECM: register backhaul type and IPv4 LAN prefix now that WAN IPv4 is up */
+     if (isIPALanStatEnable()) {
+         backhaul_type_t bh_type = getBackhaulType();
+-        registerECMBackhaulType(bh_type);
++        resetECMStats();
++        registerECMBackhaulType(bh_type, p_VirtIf->Name);
+         ECM_RegisterIPv4Prefix();
+     }
+     WanMgr_SendMsgTo_ConnectivityCheck(pWanIfaceCtrl, CONNECTION_MSG_IPV4 , TRUE);
+@@ -2975,8 +2976,7 @@
+ 
+     /* ECM: unregister and reset when both IPv4 and IPv6 are down (backhaul disconnect) */
+     if (p_VirtIf->IP.Ipv6Status != WAN_IFACE_IPV6_STATE_UP) {
+-        unregisterECMBackhaulType();
+-        resetECMStats();
++        flushECMStats();
+     }
+     char param_name[256] = {0};
+     snprintf(param_name, sizeof(param_name), "Device.X_RDK_WanManager.Interface.%d.VirtualInterface.%d.IP.IPv4Address",  p_VirtIf->baseIfIdx+1, p_VirtIf->VirIfIdx+1);
+@@ -3163,7 +3163,8 @@
+     /* ECM: register backhaul type for IPv6-only WAN (IPv4-only case handled in ipv4_up) */
+     if (isIPALanStatEnable() && p_VirtIf->IP.Ipv4Status != WAN_IFACE_IPV4_STATE_UP) {
+         backhaul_type_t bh_type = getBackhaulType();
+-        registerECMBackhaulType(bh_type);
++        resetECMStats();
++        registerECMBackhaulType(bh_type, p_VirtIf->Name);
+     }
+     /* ECM: register IPv6 LAN prefix using sitePrefix from DHCPv6 PD */
+     ECM_RegisterIPv6Prefix(p_VirtIf->IP.Ipv6Data.sitePrefix);
+@@ -3331,8 +3331,7 @@
+ 
+     /* ECM: unregister and reset when both IPv4 and IPv6 are down (backhaul disconnect) */
+     if (p_VirtIf->IP.Ipv4Status != WAN_IFACE_IPV4_STATE_UP) {
+-        unregisterECMBackhaulType();
+-        resetECMStats();
++        flushECMStats();
+     }
+     Update_Interface_Status();
+     sysevent_get(sysevent_fd, sysevent_token, SYSEVENT_IPV4_CONNECTION_STATE, buf, sizeof(buf));

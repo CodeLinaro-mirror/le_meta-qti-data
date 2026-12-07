@@ -16,6 +16,7 @@ start() {
 	chmod 666 /dev/ipa_adpl
 	chmod 666 /dev/ipa_odl_ctl
 	chmod 660 /dev/ipaIpv6CTTable
+	chmod 440 /dev/diag_ipa
 
 	chown -h radio:radio /dev/wwan_ioctl
 	chown -h radio:radio /dev/ipa
@@ -23,6 +24,7 @@ start() {
 	chown -h radio:radio /dev/ipa_adpl
 	chown -h radio:radio /dev/ipa_odl_ctl
 	chown -h radio:radio /dev/ipaIpv6CTTable
+	chown -h radio:radio /dev/diag_ipa
 }
 
 stop() {

@@ -1,0 +1,37 @@
+This patch file is from Qualcomm Technologies, Inc.
+and is provided under the following license:
+
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+
+From 73d8d4f714caf8ce50eaf067829bd7648a2bd237 Mon Sep 17 00:00:00 2001
+From: SANKETH GOPAL <sankgopa@qti.qualcomm.com>
+Date: Thu, 26 Nov 2026 09:53:06 +0000
+Subject: [PATCH] Client IPv6 ip assignment issue in IPv6 only mode
+
+Signed-off-by: Sanketh Gopal <sankgopa@qti.qualcomm.com>
+---
+ source/WanManager/wanmgr_interface_sm.c | 7 +------
+ 1 file changed, 1 insertion(+), 6 deletions(-)
+
+diff --git a/source/WanManager/wanmgr_interface_sm.c b/source/WanManager/wanmgr_interface_sm.c
+index bdaf679..e3491a2 100644
+--- a/source/WanManager/wanmgr_interface_sm.c
++++ b/source/WanManager/wanmgr_interface_sm.c
+@@ -2626,12 +2626,7 @@ static eWanState_t wan_transition_wan_validated(WanMgr_IfaceSM_Controller_t* pWa
+     if(strstr(pInterface->BaseInterface, "Cellular") != NULL)
+     {
+         CcspTraceInfo(("%s %d - Configuring IP from Cellular Manager \n", __FUNCTION__, __LINE__, p_VirtIf->Name));
+-        /* Fetch IPv4 from cellular manager only if the mode requires IPv4 */
+-        if(p_VirtIf->IP.Mode == DML_WAN_IP_MODE_IPV4_ONLY ||
+-           p_VirtIf->IP.Mode == DML_WAN_IP_MODE_DUAL_STACK)
+-        {
+-            WanMgr_UpdateIpFromCellularMgr(pWanIfaceCtrl);
+-        }
++        WanMgr_UpdateIpFromCellularMgr(pWanIfaceCtrl);
+     }
+     // ETH - WAN case only
+     if ((strstr(p_VirtIf->Name,"eth") != NULL)) {
+-- 
+2.34.1
+

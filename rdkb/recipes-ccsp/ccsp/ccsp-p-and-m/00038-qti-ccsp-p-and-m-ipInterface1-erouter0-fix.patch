@@ -1,0 +1,91 @@
+This patch file is from Qualcomm Technologies, Inc.
+and is provided under the following license:
+
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+
+From d60e76c86a93176f025a6ec9991bc80ede38b67e Mon Sep 17 00:00:00 2001
+From: Shiras Rahman U <shirasra@qti.qualcomm.com>
+Date: Sat, 17 Oct 2026 11:53:40 +0530
+Subject: [PATCH] Resolve Device.IP.Interface.1 IPAddress/SubnetMask/Name via live sysevent ifname
+
+Signed-off-by: Shiras Rahman U <shirasra@qti.qualcomm.com>
+---
+ source/TR-181/middle_layer_src/cosa_ip_dml.c | 32 ++++++++++++++++++--
+ 1 file changed, 29 insertions(+), 3 deletions(-)
+
+diff --git a/source/TR-181/middle_layer_src/cosa_ip_dml.c b/source/TR-181/middle_layer_src/cosa_ip_dml.c
+index 10fc078..b55b2df 100644
+--- a/source/TR-181/middle_layer_src/cosa_ip_dml.c
++++ b/source/TR-181/middle_layer_src/cosa_ip_dml.c
+@@ -75,6 +75,7 @@
+ #include "cosa_ip_dml.h"
+ #include "cosa_ip_internal.h"
+ #include "safec_lib_common.h"
++#include "cosa_drg_common.h"
+ #include <syscfg/syscfg.h>
+ 
+ static ULONG last_tick;
+@@ -1366,8 +1367,21 @@ Interface2_GetParamStringValue
+ 
+     if (strcmp(ParamName, "Name") == 0)
+     {
++        char wanIfName[64] = {0};
++
++        /* WAN row (index 1): reflect whichever interface WanManager has
++         * currently promoted active, instead of the static "erouter0". */
++        if (1 == pIPInterface->Cfg.InstanceNumber)
++        {
++            commonSyseventGet("current_wan_ifname", wanIfName, sizeof(wanIfName));
++            if ('\0' == wanIfName[0])
++            {
++                commonSyseventGet("wan_ifname", wanIfName, sizeof(wanIfName));
++            }
++        }
++
+         /* collect value */
+-        rc = strcpy_s(pValue, *pUlSize, pIPInterface->Info.Name);
++        rc = strcpy_s(pValue, *pUlSize, ('\0' != wanIfName[0]) ? wanIfName : pIPInterface->Info.Name);
+         if(rc != EOK)
+         {
+             ERR_CHK(rc);
+@@ -2516,6 +2530,18 @@ IPv4Address_GetParamUlongValue
+     PCOSA_CONTEXT_LINK_OBJECT       pCosaContext = (PCOSA_CONTEXT_LINK_OBJECT)hInsContext;
+     PCOSA_DML_IP_V4ADDR             pIPv4Addr    = (PCOSA_DML_IP_V4ADDR)pCosaContext->hContext;
+     PCOSA_DML_IP_IF_FULL2           pIPInterface = (PCOSA_DML_IP_IF_FULL2)pCosaContext->hParentTable;
++    char                            wanIfName[64] = {0};
++
++    /* WAN row (index 1): reflect whichever interface WanManager has
++     * currently promoted active, instead of the static "erouter0". */
++    if (1 == pIPInterface->Cfg.InstanceNumber)
++    {
++        commonSyseventGet("current_wan_ifname", wanIfName, sizeof(wanIfName));
++        if ('\0' == wanIfName[0])
++        {
++            commonSyseventGet("wan_ifname", wanIfName, sizeof(wanIfName));
++        }
++    }
+ 
+     /* check the parameter name and return the corresponding value */
+     if (strcmp(ParamName, "IPAddress") == 0)
+@@ -2530,7 +2556,7 @@ IPv4Address_GetParamUlongValue
+ #endif /* !_COSA_BCM_MIPS_ */
+         {
+             /* TBC -- this should be from a SBAPI call */
+-            *puLong = (ULONG) CosaUtilGetIfAddr(pIPInterface->Cfg.LinkName);
++            *puLong = (ULONG) CosaUtilGetIfAddr(('\0' != wanIfName[0]) ? wanIfName : pIPInterface->Cfg.LinkName);
+         }
+          
+          return TRUE;
+@@ -2556,7 +2582,7 @@ IPv4Address_GetParamUlongValue
+             /*
+              *  TBC --  Why on earth is platform specific code called in middle layer!
+              */
+-            *puLong = CosaUtilIoctlXXX(pIPInterface->Info.Name, "netmask", NULL);
++            *puLong = CosaUtilIoctlXXX(('\0' != wanIfName[0]) ? wanIfName : pIPInterface->Info.Name, "netmask", NULL);
+         }
+         return TRUE;
+ 
+-- 
+2.34.1
+

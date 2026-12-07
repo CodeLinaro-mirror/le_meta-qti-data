@@ -47,6 +47,7 @@ ECM_MAKE_OPTS:=ECM_DB_PER_CLIENT_ROUTED_STATS_ENABLE=y \
 	ECM_INTERFACE_RAWIP_ENABLE=y \
 	ECM_TRACKER_DPI_SUPPORT_ENABLE=y \
 	ECM_CLASSIFIER_DSCP_ENABLE=y \
+	ECM_CLASSIFIER_DNO_ENABLE=y \
 	ECM_INTERFACE_VLAN_ENABLE=y \
 	ECM_BRIDGE_VLAN_FILTERING_ENABLE=y \
 	ECM_BAND_STEERING_ENABLE=y \
@@ -60,7 +61,9 @@ ECM_MAKE_OPTS:=ECM_DB_PER_CLIENT_ROUTED_STATS_ENABLE=y \
 	ECM_SDX_PCC_ENABLED=y \
 	ECM_INTERFACE_PPP_ENABLE=n \
 	ECM_INTERFACE_PPPOE_ENABLE=n \
-	ECM_FRONT_END_IPA_ENABLE=y
+	ECM_FRONT_END_IPA_ENABLE=y \
+	ECM_FRONT_END_FSE_ENABLE=y \
+	ECM_CLASSIFIER_WIFI_ENABLE=y
 
 MAKE_OPTS := \
 	M="$(PKG_BUILD_DIR)" \
@@ -68,7 +71,7 @@ MAKE_OPTS := \
 
 define Build/Compile
 	echo "Linux Dir: $(LINUX_DIR)"
-	if [ "$(BOARD)" = "echo" ]; then \
+	if [ "$(BOARD)" = "echo" ] || [ "$(BOARD)" = "sdx85" ]; then \
 		$(KERNEL_MAKE) -C "$(LINUX_DIR)" $(ECM_MAKE_OPTS) $(MAKE_OPTS) \
 		EXAMPLES_BUILD_SDX="$(CONFIG_QCA_NSS_ECM_EXAMPLES_SDX)" \
 		modules; \
@@ -82,7 +85,7 @@ define Build/InstallDev
 	$(INSTALL_DIR) $(1)/usr/include/qca-nss-ecm
 	mkdir -p  $(1)/usr/lib/
 	$(CP) $(PKG_BUILD_DIR)/ecm.ko $(1)/usr/lib/
-	if [ "$(BOARD)" = "echo" ]; then \
+	if [ "$(BOARD)" = "echo" ] || [ "$(BOARD)" = "sdx85" ]; then \
 		$(CP) $(PKG_BUILD_DIR)/examples/ecm_ae_select.ko $(1)/usr/lib/; \
 	else \
 		$(CP) $(PKG_BUILD_DIR)/ecm_ae_select.ko $(1)/usr/lib/; \
@@ -97,13 +100,20 @@ define KernelPackage/$(PKG_NAME)/install
 	$(INSTALL_BIN) ./files/ecm_dump.sh $(1)/usr/bin/
 	$(INSTALL_BIN) ./files/on-demand-down $(1)/lib/netifd/offload/on-demand-down
 	$(INSTALL_DATA) ./files/qca-nss-ecm.uci $(1)/etc/config/ecm
+	$(INSTALL_BIN) ./files/qca-nss-ecm.uci $(1)/etc/data/factory/factory_ecm
+	if [ "$(BOARD)" = "sdx85" ]; then \
+		sed -i "s/^.*acceleration_engine.*/\toption acceleration_engine 'sfe'/" \
+		$(1)/etc/config/ecm $(1)/etc/data/factory/factory_ecm; \
+	else \
+		sed -i "s/^.*acceleration_engine.*/\toption acceleration_engine 'ipa-sfe'/" \
+		$(1)/etc/config/ecm $(1)/etc/data/factory/factory_ecm; \
+	fi
 	$(INSTALL_DATA) ./files/qca-nss-ecm.defaults $(1)/etc/uci-defaults/99-qca-nss-ecm
 	$(INSTALL_BIN) ./files/qca-nss-ecm.sysctl $(1)/etc/sysctl.d/qca-nss-ecm.conf
-	$(INSTALL_BIN) ./files/qca-nss-ecm.uci $(1)/etc/data/factory/factory_ecm
 	$(INSTALL_DIR) $(TOPDIR)/bin/targets/$(TARGET_VARIANT)/modules
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/ecm.ko $(1)/lib/modules/
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/ecm.ko $(TOPDIR)/bin/targets/$(TARGET_VARIANT)/modules/
-	if [ "$(BOARD)" = "echo" ]; then \
+	if [ "$(BOARD)" = "echo" ] || [ "$(BOARD)" = "sdx85" ]; then \
 		$(INSTALL_BIN) $(PKG_BUILD_DIR)/examples/ecm_sdx_pcc.ko $(1)/lib/modules/; \
 		$(INSTALL_BIN) $(PKG_BUILD_DIR)/examples/ecm_sdx_pcc.ko $(TOPDIR)/bin/targets/$(TARGET_VARIANT)/modules/; \
 	else \

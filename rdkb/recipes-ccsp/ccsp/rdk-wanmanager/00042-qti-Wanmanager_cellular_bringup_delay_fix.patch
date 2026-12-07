@@ -1,0 +1,57 @@
+This patch file is from Qualcomm Technologies, Inc.
+are provided under the following license:
+
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+
+From faa4187a82f1559538c3e794804f0750f4ff7928 Mon Sep 17 00:00:00 2001
+From: SANKETH GOPAL <sankgopa@qti.qualcomm.com>
+Date: Fri, 30 Oct 2026 08:52:45 +0000
+Subject: [PATCH] Fix for unnecessary dhcp start in cellular wan
+
+Signed-off-by: Sanketh Gopal <sankgopa@qti.qualcomm.com>
+---
+ source/WanManager/wanmgr_interface_sm.c | 3 ---
+ 1 file changed, 3 deletions(-)
+
+Index: git/source/WanManager/wanmgr_interface_sm.c
+===================================================================
+--- git.orig/source/WanManager/wanmgr_interface_sm.c
++++ git/source/WanManager/wanmgr_interface_sm.c
+@@ -2605,9 +2605,6 @@ static eWanState_t wan_transition_wan_va
+     if(strstr(pInterface->BaseInterface, "Cellular") != NULL)
+     {
+         CcspTraceInfo(("%s %d - Configuring IP from Cellular Manager \n", __FUNCTION__, __LINE__, p_VirtIf->Name));
+-        // Start DHCPv6 Client
+-        p_VirtIf->IP.Dhcp6cPid = WanManager_StartDhcpv6Client(p_VirtIf, pInterface->IfaceType);
+-        CcspTraceInfo(("%s %d - Started dhcpv6 client on interface %s, dhcpv6_pid %d \n", __FUNCTION__, __LINE__, p_VirtIf->Name, p_VirtIf->IP.Dhcp6cPid));
+         /* Fetch IPv4 from cellular manager only if the mode requires IPv4 */
+         if(p_VirtIf->IP.Mode == DML_WAN_IP_MODE_IPV4_ONLY ||
+            p_VirtIf->IP.Mode == DML_WAN_IP_MODE_DUAL_STACK)
+@@ -2917,7 +2914,7 @@ static eWanState_t wan_transition_ipv4_d
+     {
+         // start DHCPv4 client if it is not running, MAP-T not configured and PPP Disable scenario.
+         if(p_VirtIf->IP.Dhcp4cStatus != DHCPC_STARTED &&
+-            (p_VirtIf->PPP.Enable == FALSE) &&
++            (p_VirtIf->PPP.Enable == FALSE) && (p_VirtIf->IP.IPv4Source == DML_WAN_IP_SOURCE_DHCP) &&
+             (!(p_VirtIf->EnableMAPT == TRUE && (pInterface->Selection.Status == WAN_IFACE_ACTIVE) && 
+             (p_VirtIf->MAP.MaptStatus == WAN_IFACE_MAPT_STATE_UP))))
+         {
+@@ -3255,7 +3252,7 @@ static eWanState_t wan_transition_ipv6_d
+     else
+     {
+ 
+-        if(p_VirtIf->IP.Dhcp6cStatus != DHCPC_STARTED)
++        if((p_VirtIf->IP.Dhcp6cStatus != DHCPC_STARTED) && ((p_VirtIf->IP.IPv6Source == DML_WAN_IP_SOURCE_DHCP) || (p_VirtIf->IP.IPv6Source == DML_WAN_IP_SOURCE_SLAAC)) )
+         {
+             /* Start DHCPv6 Client */
+             CcspTraceInfo(("%s %d - Starting dibbler-client on interface %s \n", __FUNCTION__, __LINE__, p_VirtIf->Name));
+@@ -4420,7 +4417,7 @@ static eWanState_t wan_state_ipv6_leased
+ 
+     //Start dhcpv4 client if Ip mode changed runtime
+     if(p_VirtIf->IP.RefreshDHCP == TRUE && 
+-      p_VirtIf->IP.Mode == DML_WAN_IP_MODE_DUAL_STACK &&
++      p_VirtIf->IP.Mode == DML_WAN_IP_MODE_DUAL_STACK && (p_VirtIf->IP.IPv4Source == DML_WAN_IP_SOURCE_DHCP) &&
+       p_VirtIf->IP.SelectedModeTimerStatus != COMPLETE &&
+       p_VirtIf->IP.Dhcp4cStatus != DHCPC_STARTED)
+     {

@@ -1,0 +1,130 @@
+This patch file is from Qualcomm Technologies, Inc.
+and is provided under the following license:
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+
+From 7f7020775bd369189f01672c6bc97ed44a59fa8e Mon Sep 17 00:00:00 2001
+From: Bhargava Prasad <bharpras@qti.qualcomm.com>
+Date: Tue, 24 Nov 2026 05:34:04 +0000
+Subject: [PATCH] Enabled creation of vlan interface with vlan id 1 by changing reserve vlan id vlaue from '1' to '0' and fixed vlan interface deletion issue caused by improper string comparison
+
+Signed-off-by: Bhargava Prasad <bharpras@qti.qualcomm.com>
+---
+ .../middle_layer_src/cosa_bridging_dml.c      | 58 +++++++++++++------
+ 1 file changed, 40 insertions(+), 18 deletions(-)
+
+diff --git a/source/TR-181/middle_layer_src/cosa_bridging_dml.c b/source/TR-181/middle_layer_src/cosa_bridging_dml.c
+index 8c318fb..8570632 100644
+--- a/source/TR-181/middle_layer_src/cosa_bridging_dml.c
++++ b/source/TR-181/middle_layer_src/cosa_bridging_dml.c
+@@ -4659,6 +4659,42 @@ VLANPort_AddEntry
+     return (ANSC_HANDLE)pCosaContext; /* return the handle */
+ }
+ 
++
++static void
++_COSA_VlanListRemoveId
++    (
++     char           *list,
++     const char     *id
++    )
++{
++      size_t idlen = strlen(id);
++      char *p = list;
++
++      while ((p = strstr(p, id)) != NULL)
++      {
++          int startOk = (p == list) || (p[-1] == ',');
++          int endOk   = (p[idlen] == ',') || (p[idlen] == '\0');
++
++          if (startOk && endOk)
++          {
++              if (p[idlen] == ',')
++              {
++                  /* first or middle entry: drop "id," */
++                  memmove(p, p + idlen + 1, strlen(p + idlen + 1) + 1);
++              }
++              else
++              {
++                  /* last entry: drop it and the comma before it */
++                  if (p != list) p--;
++                  *p = '\0';
++              }
++              return;
++          }
++          p++;
++      }
++}
++
++
+ /**********************************************************************  
+ 
+     caller:     owner of this object 
+@@ -4699,8 +4735,6 @@ VLANPort_DelEntry
+     PCOSA_DML_BRG_VLANPORT_FULL     pVLANPort       = (PCOSA_DML_BRG_VLANPORT_FULL)pCosaContext2->hContext;
+     char buf[MAX_LAN_VLAN_IDS * 5 + 1] = {0};
+     char bufval[16] = {0};
+-    char *pos = NULL;
+-    int len = 0;
+ 
+     if (1 == pVLANPort->Cfg.InstanceNumber)
+     {
+@@ -4721,12 +4755,7 @@ VLANPort_DelEntry
+         {
+             syscfg_get( NULL, "lan_ethernet_virtual_ifnums", buf, sizeof(buf));
+             snprintf(bufval, sizeof(bufval), "%d", pVLAN->Cfg.VLANID);
+-            len = strlen(bufval);
+-            pos = strstr(buf,bufval);
+-            if (NULL != pos)
+-            {
+-                memmove(pos, pos+len+1, strlen(pos+len+1)+1);
+-            }
++            _COSA_VlanListRemoveId(buf, bufval);
+             if (strlen(buf) > 0)
+             {
+                 if (',' == buf[strlen(buf) - 1])
+@@ -4737,7 +4766,7 @@ VLANPort_DelEntry
+             }
+             else
+             {
+-                syscfg_set_commit(NULL, "lan_ethernet_virtual_ifnums", "1");
++                syscfg_set_commit(NULL, "lan_ethernet_virtual_ifnums", "0");
+             }
+             pVLAN->Cfg.VLANID = 0;
+             pVLAN->Cfg.bEnabled = 0;
+@@ -5074,9 +5103,7 @@ VLANPort_SetParamBoolValue
+     char buf[MAX_LAN_VLAN_IDS * 5 + 1] = {0};
+     char bufval[16] = {0};
+     char lanVlanEnable[16] = {0};
+-    char *pos = NULL;
+     char* wanVlanEnable = NULL;
+-    int len = 0;
+     ULONG found = 0;
+     ULONG vlanportcount = 0;
+     int retPsmGet = CCSP_SUCCESS;
+@@ -5113,12 +5140,7 @@ VLANPort_SetParamBoolValue
+                     if (pVLAN && (FALSE == pVLANPort->Cfg.bEnabled) && (pVLANPort->Cfg.VLANInsNum == pVLAN->Cfg.InstanceNumber))
+                     {
+                         snprintf(bufval, sizeof(bufval), "%d", pVLAN->Cfg.VLANID);
+-                        len = strlen(bufval);
+-                        pos = strstr(buf,bufval);
+-                        if (NULL != pos)
+-                        {
+-                            memmove(pos, pos+len+1, strlen(pos+len+1)+1);
+-                        }
++                        _COSA_VlanListRemoveId(buf, bufval);
+                         if (strlen(buf) > 0)
+                         {
+                             if (',' == buf[strlen(buf) - 1])
+@@ -5129,7 +5151,7 @@ VLANPort_SetParamBoolValue
+                         }
+                         else
+                         {
+-                            syscfg_set_commit(NULL, "lan_ethernet_virtual_ifnums", "1");
++                            syscfg_set_commit(NULL, "lan_ethernet_virtual_ifnums", "0");
+                         }
+                         pVLAN->Cfg.VLANID = 0;
+                         pVLAN->Cfg.bEnabled = 0;
+-- 
+2.34.1
+

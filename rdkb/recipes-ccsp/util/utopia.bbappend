@@ -54,7 +54,25 @@ SRC_URI:append = " \
     file://00049-qti-utopia-UDP_conntrack_deletion_timing_issue.patch \
     file://00050-qti-utopia-dnsmasq-log-facility-fix.patch \
     file://00051-qti-utopia-fix-sitefilter-hw-accel-bypass.patch \
-    file://00047-qti-utopia-WLAN-IPPT-toggle.patch \
+    file://00052-qti-utopia-WLAN-IPPT-toggle.patch \
+    file://00053-qti-utopia-fix-vlan-ifs-leak-ippt.patch \
+    file://00054-qti-utopia-fix-brlan0-ipv6-persist-after-IPPT-cellular-teardown.patch \
+    file://00055-qti-utopia-dmz-downlink-connmark-fix.patch \
+    file://00056-qti-utopia-packet-stats-mark-fix-and-firewall-stats-aggregation.patch \
+    file://00057-qti-utopia-fix-for-delay-in-firewall-restart.patch \
+    file://00058-qti-utopia-fix-sysevent-cpu-util.patch \
+    file://00059-qti-utopia-ipv4-only-mode-brlan0-ipv6-fix.patch \
+    file://00060-invoke-set-eth-config-on-interface-creation.patch \
+    file://00061-qti-utopia-skip-dibbler-client-when-slaac.patch \
+    file://00062-qti-utopia-pd-brlan0-ipv6-fix.patch \
+    file://00063-qti-utopia-gate-start-usb-restart-on-rndis-presence.patch \
+    file://00064-qti-utopia-fix-miniupnpd-conf-path.patch \
+    file://00065-qti-utopia-fix-for-ongoing-udp-traffic-not-reaching-network-after-ssr.patch \
+    file://00066-qti-utopia-packet-stats-reset-race-fix.patch \
+    file://00067-qti-utopia-fix-vlan-mac-assignment.patch \
+    file://00068-qti-utopia-icmp-firewall-white-black-list.patch \
+    file://00069-qti-utopia-increased-syscfg-db-memory-size.patch \
+    file://00070-qti-utopia-fix-rtsp-block.patch \
 "
 do_install:append() {
     install -m 0755 ${UNPACKDIR}/service_sshd_qti.sh \

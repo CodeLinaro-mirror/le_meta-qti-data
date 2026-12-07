@@ -1,0 +1,80 @@
+This patch file is from Qualcomm Technologies, Inc.
+and is provided under the following license:
+
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+
+From b12b49910cb77c979dd698b45752a43dfe6ac625 Mon Sep 17 00:00:00 2001
+From: Ananthu Gopalakrishna Rao <ananthug@qti.qualcomm.com>
+Date: Mon, 9 Nov 2026 17:22:03 +0530
+Subject: [PATCH] DHCPMgr_CPU_Fix
+Signed-off-by: Ananthu Gopalakrishna Rao <ananthug@qti.qualcomm.com>
+---
+ source/TR-181/board_sbapi/cosa_dhcpv4_apis.c | 6 ++++--
+ source/TR-181/board_sbapi/cosa_dhcpv6_apis.c | 6 ++++--
+ 2 files changed, 8 insertions(+), 4 deletions(-)
+
+diff --git a/source/TR-181/board_sbapi/cosa_dhcpv4_apis.c b/source/TR-181/board_sbapi/cosa_dhcpv4_apis.c
+index 0bdf937..ef06441 100644
+--- a/source/TR-181/board_sbapi/cosa_dhcpv4_apis.c
++++ b/source/TR-181/board_sbapi/cosa_dhcpv4_apis.c
+@@ -146,6 +146,7 @@ COSA_DML_DHCP_OPT       g_dhcpv4_client_sent[COSA_DML_DHCP_MAX_ENTRIES][COSA_DML
+ COSA_DML_DHCPC_REQ_OPT  g_dhcpv4_client_req[COSA_DML_DHCP_MAX_ENTRIES][COSA_DML_DHCP_MAX_OPT_ENTRIES];
+ 
+ ULONG          g_Dhcp4ClientNum = 0;
++static BOOL    g_Dhcp4ClientNumInitialized = FALSE;
+ ULONG          g_Dhcp4ClientSentOptNum[COSA_DML_DHCP_MAX_ENTRIES] = {0,0,0,0};
+ ULONG          g_Dhcp4ClientReqOptNum[COSA_DML_DHCP_MAX_ENTRIES]  = {0,0,0,0};
+ 
+@@ -997,7 +998,7 @@ CosaDmlDhcpcGetNumberOfEntries
+     )
+ {
+     int retPsmGet = CCSP_SUCCESS;
+-    if(g_Dhcp4ClientNum > 0)
++    if(g_Dhcp4ClientNumInitialized)
+         return g_Dhcp4ClientNum;
+     
+     char param_name[512];
+@@ -1011,7 +1012,8 @@ CosaDmlDhcpcGetNumberOfEntries
+     else
+     {
+         g_Dhcp4ClientNum = atoi(param_value);
+-         return g_Dhcp4ClientNum;
++        g_Dhcp4ClientNumInitialized = TRUE;
++        return g_Dhcp4ClientNum;
+     }
+     UNREFERENCED_PARAMETER(hContext);
+     return 0;
+diff --git a/source/TR-181/board_sbapi/cosa_dhcpv6_apis.c b/source/TR-181/board_sbapi/cosa_dhcpv6_apis.c
+index 5c90063..e99c7a9 100644
+--- a/source/TR-181/board_sbapi/cosa_dhcpv6_apis.c
++++ b/source/TR-181/board_sbapi/cosa_dhcpv6_apis.c
+@@ -90,6 +90,7 @@ extern ANSC_HANDLE bus_handle;
+ extern char g_Subsystem[32];
+ extern int executeCmd(char *cmd);
+ ULONG          g_Dhcp6ClientNum = 0;
++static BOOL    g_Dhcp6ClientNumInitialized = FALSE;
+ 
+ #define BUFF_LEN_8      8
+ #define BUFF_LEN_16    16
+@@ -1762,8 +1763,8 @@ CosaDmlDhcpv6cGetNumberOfEntries
+     int retPsmGet        = CCSP_SUCCESS;
+     char param_name[512] = {0};
+     char* param_value    = NULL;
+-    if(g_Dhcp6ClientNum > 0)
+-    return g_Dhcp6ClientNum;
++    if(g_Dhcp6ClientNumInitialized)
++        return g_Dhcp6ClientNum;
+ 
+     retPsmGet = PSM_Get_Record_Value2(bus_handle,g_Subsystem, PSM_DHCPMANAGER_DHCPV6C_CLIENTCOUNT, NULL, &param_value);
+     if (retPsmGet != CCSP_SUCCESS) {
+@@ -1773,6 +1774,7 @@ CosaDmlDhcpv6cGetNumberOfEntries
+     else
+     {
+         g_Dhcp6ClientNum = atoi(param_value);
++        g_Dhcp6ClientNumInitialized = TRUE;
+         return g_Dhcp6ClientNum;
+     }
+ #else
+-- 
+2.34.1
