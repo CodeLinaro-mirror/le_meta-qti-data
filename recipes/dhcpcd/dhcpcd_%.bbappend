@@ -3,10 +3,7 @@ SRC_URI += "\
 file://dhcpcd_iface_info.patch"
 SRC_URI += "file://dhcpcd@.service"
 
-do_configure:append() {
-        ./configure --includedir=${STAGING_INCDIR} --bindir=${prefix}/sbin \
-        --sbindir=${exec_prefix}/sbin --disable-ipv6
-}
+EXTRA_OECONF:append = " --includedir=${STAGING_INCDIR} --bindir=${prefix}/sbin --sbindir=${exec_prefix}/sbin --disable-ipv6 --libexecdir=${libdir}/${BPN}"
 
 DBDIR = "${localstatedir}/run/db"
 
@@ -19,10 +16,8 @@ if ${@bb.utils.contains('DISTRO_FEATURES', 'systemd', 'true', 'false', d)}; then
 fi
 }
 
-FILES:${PN} += "/usr/libexec/*"
 FILES:${PN} += "/usr/etc*"
 FILES:${PN} += "/data/*"
-FILES:${PN} += "/libexec/*"
 FILES:${PN} += "${systemd_unitdir}/system/*"
 FILES:${PN} += "/lib/*"
 SYSTEMD_SERVICE:${PN} = "dhcpcd@.service"
